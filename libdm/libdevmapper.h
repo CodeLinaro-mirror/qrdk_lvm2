@@ -88,6 +88,10 @@ int dm_log_is_non_default(void);
 
 /*
  * Number of devices currently in suspended state (via the library).
+ *
+ * The counter is per thread: it covers the suspends performed by the
+ * calling thread and is not affected by devices another thread has
+ * suspended.
  */
 int dm_get_suspended_counter(void);
 

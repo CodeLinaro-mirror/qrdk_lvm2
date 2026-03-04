@@ -73,7 +73,6 @@ static const char _mounts[] = "/proc/self/mounts";
 static char _default_uuid_prefix[DM_MAX_UUID_PREFIX_LEN + 1] = "LVM-";
 
 static int _verbose = 0;
-static int _suspended_dev_counter = 0;
 static dm_string_mangling_t _name_mangling_mode = DEFAULT_DM_NAME_MANGLING;
 
 #ifdef HAVE_SELINUX_LABEL_H
@@ -335,28 +334,6 @@ static int _build_dev_path(char *buffer, size_t len, const char *dev_name)
 int dm_get_library_version(char *version, size_t size)
 {
 	return dm_strncpy(version, DM_LIB_VERSION, size);
-}
-
-void inc_suspended(void)
-{
-	_suspended_dev_counter++;
-	log_debug_activation("Suspended device counter increased to %d", _suspended_dev_counter);
-}
-
-void dec_suspended(void)
-{
-	if (!_suspended_dev_counter) {
-		log_error("Attempted to decrement suspended device counter below zero.");
-		return;
-	}
-
-	_suspended_dev_counter--;
-	log_debug_activation("Suspended device counter reduced to %d", _suspended_dev_counter);
-}
-
-int dm_get_suspended_counter(void)
-{
-	return _suspended_dev_counter;
 }
 
 int dm_set_name_mangling_mode(dm_string_mangling_t name_mangling_mode)
@@ -1577,6 +1554,7 @@ static int _do_node_op(node_op_t type, const char *dev_name, uint32_t major,
 struct dm_thread_state {
 	struct dm_list node_ops;
 	int count_node_ops[NUM_NODES];
+	int suspended_dev_counter;
 	char uuid_prefix[DM_MAX_UUID_PREFIX_LEN + 1];
 	int uuid_prefix_set;
 #ifdef UDEV_SYNC_SUPPORT
@@ -1657,6 +1635,54 @@ static int *_get_count_node_ops(void)
 	struct dm_thread_state *ts = _get_thread_state();
 
 	return ts ? ts->count_node_ops : NULL;
+}
+
+static int *_get_suspended_counter(void)
+{
+	struct dm_thread_state *ts = _get_thread_state();
+
+	return ts ? &ts->suspended_dev_counter : NULL;
+}
+
+/*
+ * The suspended counter is per thread: each thread owns the suspend and
+ * resume of its own devices, so the count only has to be consistent for
+ * the sequence the calling thread runs.  A process-wide count would let
+ * one thread's suspend hide another thread's imbalance and make the
+ * unsafe-load check in dm_ioctl_exec() fire for unrelated devices.
+ */
+void inc_suspended(void)
+{
+	int *counter;
+
+	if (!(counter = _get_suspended_counter()))
+		return;
+
+	(*counter)++;
+	log_debug_activation("Suspended device counter increased to %d", *counter);
+}
+
+void dec_suspended(void)
+{
+	int *counter;
+
+	if (!(counter = _get_suspended_counter()))
+		return;
+
+	if (!*counter) {
+		log_error(INTERNAL_ERROR "Attempted to decrement suspended device counter below zero.");
+		return;
+	}
+
+	(*counter)--;
+	log_debug_activation("Suspended device counter reduced to %d", *counter);
+}
+
+int dm_get_suspended_counter(void)
+{
+	int *counter = _get_suspended_counter();
+
+	return counter ? *counter : 0;
 }
 
 struct node_op_parms {
