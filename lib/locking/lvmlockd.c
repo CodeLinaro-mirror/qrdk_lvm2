@@ -59,16 +59,6 @@ int is_lockd_type(const char *lock_type)
 	return 0;
 }
 
-int vg_is_shared(const struct volume_group *vg)
-{
-	return (vg->lock_type && is_lockd_type(vg->lock_type));
-}
-
-int vg_is_sanlock(const struct volume_group *vg)
-{
-	return (vg->lock_type && !strcmp(vg->lock_type, "sanlock"));
-}
-
 void lvmlockd_set_socket(const char *sock)
 {
 	_lvmlockd_socket = sock;

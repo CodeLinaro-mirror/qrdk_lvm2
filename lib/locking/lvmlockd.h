@@ -12,6 +12,7 @@
 #define LVMLOCKD_H
 
 #include "lib/log/lvm-logging.h"
+#include "lib/metadata/vg.h"
 #include "libdaemon/client/config-util.h"
 #include "libdaemon/client/daemon-client.h"
 #include "daemons/lvmlockd/lvmlockd-client.h"
@@ -76,10 +77,30 @@ struct lvresize_params;
 struct lvcreate_params;
 
 #ifdef LVMLOCKD_SUPPORT
-
 int is_lockd_type(const char *lock_type);
-int vg_is_shared(const struct volume_group *vg);
-int vg_is_sanlock(const struct volume_group *vg);
+#else
+/*
+ * Without lvmlockd any lock type this build does not know still names a
+ * shared VG, so report it as a lockd type and let callers refuse to use
+ * that VG instead of silently treating it as a local one.
+ */
+static inline int is_lockd_type(const char *lock_type)
+{
+	return lock_type && lock_type[0];
+}
+#endif
+
+static inline int vg_is_shared(const struct volume_group *vg)
+{
+	return (vg->lock_type && is_lockd_type(vg->lock_type));
+}
+
+static inline int vg_is_sanlock(const struct volume_group *vg)
+{
+	return (vg->lock_type && !strcmp(vg->lock_type, "sanlock"));
+}
+
+#ifdef LVMLOCKD_SUPPORT
 
 void lockd_lockopt_get_flags(const char *str, uint32_t *flags, int *retries, int *removeretry);
 int lockd_lockargs_get_user_flags(const char *str, uint32_t *flags);
@@ -162,21 +183,6 @@ void lockd_lvremove_done(struct cmd_context *cmd, struct logical_volume *lv, str
 int lockd_setlockargs(struct cmd_context *cmd, struct volume_group *vg, const char *set_args, uint64_t *our_key_held);
 
 #else /* LVMLOCKD_SUPPORT */
-
-static inline int is_lockd_type(const char *lock_type)
-{
-	return 0;
-}
-
-static inline int vg_is_shared(const struct volume_group *vg)
-{
-	return 0;
-}
-
-static inline int vg_is_sanlock(const struct volume_group *vg)
-{
-	return 0;
-}
 
 static inline void lockd_lockopt_get_flags(const char *str, uint32_t *flags, int *retries, int *removeretry)
 {
