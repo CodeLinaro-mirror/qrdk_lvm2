@@ -4567,7 +4567,8 @@ static int _stats_resize_group(struct dm_stats *dms,
 static int _stats_group_file_regions(struct dm_stats *dms, uint64_t *region_ids,
 				     uint64_t count, const char *alias)
 {
-	dm_bitset_t regions = dm_bitset_create(dms->mem, dms->nr_regions);
+	/* bits are region_ids: size like the tables, not by the region count */
+	dm_bitset_t regions = dm_bitset_create(dms->mem, dms->max_region + 1);
 	uint64_t i, group_id = DM_STATS_GROUP_NOT_PRESENT;
 	char *members = NULL;
 	size_t buflen;
@@ -4577,8 +4578,14 @@ static int _stats_group_file_regions(struct dm_stats *dms, uint64_t *region_ids,
 		return 0;
 	}
 
-	for (i = 0; i < count; i++)
+	for (i = 0; i < count; i++) {
+		if (!dm_stats_region_present(dms, region_ids[i])) {
+			log_error("Cannot map file: region ID " FMTu64
+				  " does not exist.", region_ids[i]);
+			goto bad;
+		}
 		dm_bit_set(regions, region_ids[i]);
+	}
 
 	buflen = _stats_group_tag_len(dms, regions);
 	members = dm_malloc(buflen);
