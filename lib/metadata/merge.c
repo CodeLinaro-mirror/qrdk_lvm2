@@ -552,6 +552,9 @@ static void _check_lv_segment(struct logical_volume *lv, struct lv_segment *seg,
 
 			if (lv_is_origin(seg->merge_lv))
 				seg_error("merge LV is an old snapshot origin");
+
+			if (find_snapshot(seg->merge_lv) != seg)
+				seg_error("merge LV is merging another snapshot");
 		}
 	} else { /* !thin */
 		if (seg->device_id)
@@ -570,6 +573,9 @@ static void _check_lv_segment(struct logical_volume *lv, struct lv_segment *seg,
 			seg_error("uses snapshot LV as origin LV");
 		if (seg->cow && lv_is_snapshot(seg->cow))
 			seg_error("uses snapshot LV as COW LV");
+		if ((seg->status & MERGING) && seg->origin &&
+		    (find_snapshot(seg->origin) != seg))
+			seg_error("origin LV is merging another snapshot");
 	}
 
 	if (seg_is_vdo_pool(seg)) {
