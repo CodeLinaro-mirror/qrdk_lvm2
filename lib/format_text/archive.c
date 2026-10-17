@@ -28,6 +28,10 @@
 #include <fcntl.h>
 #include <time.h>
 
+#define ONE_MB_IN_BYTES 1048576
+#define ARCHIVE_PRUNE_MIB 128	/* warn when the archives of one VG exceed this */
+#define ARCHIVE_PRUNE_FILES 8192	/* or when they are this many files */
+
 /*
  * The format instance is given a directory path upon creation.
  * Each file in this directory whose name is of the form
@@ -110,7 +114,7 @@ static struct dm_list *_scan_archive(struct dm_pool *mem,
 {
 	int i, count;
 	uint32_t ix;
-	char vgname_found[64], *name;
+	char vgname_found[NAME_LEN], *name;
 	struct dirent **dirent = NULL;
 	struct archive_file *af;
 	struct dm_list *results;
@@ -176,15 +180,83 @@ static struct dm_list *_scan_archive(struct dm_pool *mem,
 	return results;
 }
 
+/*
+ * Build the path of one archive and stat it.  Returns 0 when the entry has
+ * to be skipped: the name does not fit in path, or the file cannot be
+ * stat'ed.
+ */
+static int _archive_stat(const char *dir, const struct archive_file *bf,
+			 char *path, size_t len, struct stat *sb)
+{
+	if (dm_snprintf(path, len, "%s/%s", dir, bf->name) < 0)
+		return_0;
+
+	if (stat(path, sb)) {
+		log_sys_debug("stat", path);
+		return 0;
+	}
+
+	return 1;
+}
+
+/*
+ * Archive files of one VG are named "<vg>_<index>-<rand>.vg".  Match the
+ * name _split_vg() extracts against the VG exactly, so a VG whose name
+ * extends another one (x and x_data) keeps its own archives.
+ */
+static int _archive_match_vg(const char *name, const void *arg)
+{
+	const char *vgname = arg;
+	char vgname_found[NAME_LEN];
+	uint32_t ix;
+
+	return _split_vg(name, vgname_found, sizeof(vgname_found), &ix) &&
+	       !strcmp(vgname, vgname_found);
+}
+
+/*
+ * Total bytes in the listed archives.  Every entry is examined, so the
+ * advisory below sees the whole archive rather than only the part the
+ * expiry loop happened to visit before it stopped.
+ */
+static uint64_t _archive_bytes(const char *dir, struct dm_list *archives)
+{
+	struct archive_file *bf;
+	struct stat sb;
+	uint64_t size = 0;
+	char path[PATH_MAX];
+
+	dm_list_iterate_items(bf, archives) {
+		if (!_archive_stat(dir, bf, path, sizeof(path), &sb))
+			continue;
+
+		size += sb.st_size;
+	}
+
+	return size;
+}
+
+static void _warn_archive_size(const char *vgname, uint64_t size_bytes,
+			       uint32_t archive_count)
+{
+	uint64_t mib = size_bytes / ONE_MB_IN_BYTES;
+
+	/* Printing to stdout can corrupt JSON when vgs refreshes a backup. */
+	if (size_bytes > (uint64_t) ARCHIVE_PRUNE_MIB * ONE_MB_IN_BYTES ||
+	    archive_count > ARCHIVE_PRUNE_FILES)
+		log_warn_suppress(silent_mode(), "Consider pruning %s VG archive with at least " FMTu64 " MiB in %u files (see archiving settings in lvm.conf).",
+				  vgname, mib, archive_count);
+}
+
 int archive_vg(struct volume_group *vg,
 	       const char *dir, const char *desc,
 	       uint32_t retain_days, uint32_t min_archives)
 {
 	int i, fd, rnum, renamed = 0;
 	uint32_t ix = 0;
+	uint64_t archive_bytes;
 	struct dm_list *dl;
 	FILE *fp = NULL;
-	char vg_prefix[NAME_LEN + 2];
 	char temp_file[PATH_MAX], archive_name[PATH_MAX];
 	struct dm_list *archives;
 
@@ -245,8 +317,18 @@ int archive_vg(struct volume_group *vg,
 	if (!renamed)
 		log_error("Archive rename failed for %s", temp_file);
 
-	if (dm_snprintf(vg_prefix, sizeof(vg_prefix), "%s_", vg->name) > 0)
-		backup_dir_cleanup(dir, vg_prefix, min_archives, retain_days);
+	/*
+	 * _scan_archive() ran before the rename, so the archive just created
+	 * is not in the list.  The advisory below covers the archives that
+	 * were on disk when this call started, so it is measured and counted
+	 * over that same set; the expiry re-reads the directory and sees the
+	 * new archive too.
+	 */
+	archive_bytes = _archive_bytes(dir, archives);
+
+	backup_dir_cleanup_match(dir, _archive_match_vg, vg->name,
+				 min_archives, retain_days);
+	_warn_archive_size(vg->name, archive_bytes, dm_list_size(archives));
 
 	return 1;
 }

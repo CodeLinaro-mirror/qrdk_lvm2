@@ -41,9 +41,21 @@ int create_temp_name(const char *dir, char *buffer, size_t len, int *fd,
 int lvm_rename(const char *old, const char *new);
 
 /*
- * Remove old backup files from dir matching prefix.
- * Keep at least keep_min files.
- * If keep_days > 0, only remove files older than keep_days.
+ * Match a name in dir for backup_dir_cleanup_match(): return 1 when the
+ * entry belongs to the caller and may be removed.
+ */
+typedef int (*dir_entry_match_fn)(const char *name, const void *arg);
+
+/*
+ * Remove old files accepted by match from dir, keeping at least keep_min
+ * files and, if keep_days > 0, only removing files older than keep_days.
+ */
+void backup_dir_cleanup_match(const char *dir, dir_entry_match_fn match,
+			      const void *arg, unsigned int keep_min,
+			      unsigned int keep_days);
+
+/*
+ * backup_dir_cleanup_match() for names starting with prefix.
  */
 void backup_dir_cleanup(const char *dir, const char *prefix,
 			unsigned int keep_min, unsigned int keep_days);

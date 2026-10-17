@@ -324,14 +324,27 @@ void lvm_stat_ctim(struct timespec *ctim, const struct stat *buf)
 #define versionsort alphasort
 #endif
 
+static int _prefix_match(const char *name, const void *arg)
+{
+	const char *prefix = arg;
+
+	return !strncmp(name, prefix, strlen(prefix));
+}
+
 void backup_dir_cleanup(const char *dir, const char *prefix,
 			unsigned int keep_min, unsigned int keep_days)
+{
+	backup_dir_cleanup_match(dir, _prefix_match, prefix, keep_min, keep_days);
+}
+
+void backup_dir_cleanup_match(const char *dir, dir_entry_match_fn match,
+			      const void *arg, unsigned int keep_min,
+			      unsigned int keep_days)
 {
 	struct dirent **namelist = NULL;
 	struct stat sb;
 	time_t retain_time = 0;
 	char path[PATH_MAX];
-	size_t prefix_len = strlen(prefix);
 	int total, count, i, j;
 	int dir_fd = -1;
 	unsigned int remove_count;
@@ -346,7 +359,7 @@ void backup_dir_cleanup(const char *dir, const char *prefix,
 	/* Filter out non-matching entries in place */
 	for (i = 0, count = 0; i < total; i++) {
 		if (namelist[i]->d_name[0] == '.' ||
-		    strncmp(namelist[i]->d_name, prefix, prefix_len)) {
+		    !match(namelist[i]->d_name, arg)) {
 			free(namelist[i]);
 			namelist[i] = NULL;
 		} else {
@@ -392,7 +405,7 @@ void backup_dir_cleanup(const char *dir, const char *prefix,
 				continue;
 		}
 
-		log_debug("Remove backup %s", namelist[i]->d_name);
+		log_debug("Remove %s/%s", dir, namelist[i]->d_name);
 		if (unlinkat(dir_fd, namelist[i]->d_name, 0) < 0 && errno != ENOENT)
 			log_sys_debug("unlinkat", namelist[i]->d_name);
 		remove_count--;
