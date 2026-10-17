@@ -18,9 +18,7 @@
 #include "daemons/dmeventd/dmeventd_percent.h"
 #include "daemons/dmeventd/dmeventd_retry.h"
 
-#include <sys/sysmacros.h>
 #include <sys/wait.h>
-#include <mntent.h>
 #include <stdarg.h>
 #include <pthread.h>
 
@@ -113,52 +111,49 @@ out:
 }
 #endif /* SNAPSHOT_REMOVE */
 
-static void _umount(const char *device, int major, int minor)
+struct umount_data {
+	const char *device;
+	unsigned major;
+	unsigned minor;
+};
+
+static int _umount_mountinfo_line(char *line __attribute__((unused)),
+				  unsigned major, unsigned minor,
+				  char *target, void *cb_data)
 {
-	FILE *mounts;
-	struct mntent mebuf;
-	char *buffer;
-	struct stat st;
+	struct umount_data *data = cb_data;
 
-	/* Line buffer for getmntent_r(), one mount table entry at a time.
-	 * It comes from the heap: dmeventd runs a thread per monitored
-	 * device on a stack of THREAD_STACK_SIZE. */
-	if (!(buffer = malloc(MOUNTS_LINE_MAX))) {
-		log_error("Failed to allocate the mount table line buffer.");
-		return;
+	if ((major == data->major) && (minor == data->minor)) {
+		const char *umount_argv[] = { UMOUNT_COMMAND, "-fl", target, NULL };
+
+		log_error("Unmounting invalid snapshot %s at mount point %s.", data->device, target);
+		if (!_run(umount_argv))
+			log_error("Failed to umount snapshot %s at mount point %s: %s.",
+				  data->device, target, strerror(errno));
 	}
 
-	if (!(mounts = setmntent(PROC_MOUNTS, "r"))) {
-		log_error("Not umounting %s: cannot read %s: %s.", device,
-			  PROC_MOUNTS, strerror(errno));
-		free(buffer);
-		return;
-	}
+	return 1;
+}
 
-	/* getmntent_r() decodes the octal escapes of the mount table, so a
-	 * mount point holding a blank reaches umount as a usable path and
-	 * not as the escaped form, which umount cannot match.  The entry
-	 * goes to mebuf and the strings to the line buffer, both owned by
-	 * this call and not shared between the threads. */
-	while (getmntent_r(mounts, &mebuf, buffer, MOUNTS_LINE_MAX)) {
-		/* find the major/minor of the device */
-		if (stat(mebuf.mnt_fsname, &st))
-			continue; /* can't stat, skip this one */
+/*
+ * Find the snapshot's mount by the device number the kernel reports in
+ * mountinfo and unmount that entry's mount point, which libdm has
+ * already unmangled.
+ *
+ * Do not replace this with /proc/mounts: it has no device numbers, and
+ * its source is free text that an unprivileged FUSE mount can point at
+ * any device.
+ */
+static void _umount(const char *device, unsigned major, unsigned minor)
+{
+	struct umount_data data = {
+		.device = device,
+		.major = major,
+		.minor = minor,
+	};
 
-		if (S_ISBLK(st.st_mode) &&
-		    (int) major(st.st_rdev) == major &&
-		    (int) minor(st.st_rdev) == minor) {
-			const char *umount_argv[] = { UMOUNT_COMMAND, "-fl", mebuf.mnt_dir, NULL };
-
-			log_error("Unmounting invalid snapshot %s at mount point %s.", device, mebuf.mnt_dir);
-			if (!_run(umount_argv))
-				log_error("Failed to umount snapshot %s at mount point %s: %s.",
-					  device, mebuf.mnt_dir, strerror(errno));
-		}
-	}
-
-	endmntent(mounts);
-	free(buffer);
+	if (!dm_mountinfo_read(_umount_mountinfo_line, &data))
+		log_error("Not umounting %s.", device);
 }
 
 /* Kernel-reported Invalid, Overflow, or unusable zero-sized status: nothing
