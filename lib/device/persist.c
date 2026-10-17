@@ -748,14 +748,18 @@ static int _vg_is_registered_by_key(struct cmd_context *cmd, struct volume_group
 static int _format_host_id_keys(uint64_t *keys, int count, int host_id,
 				char *buf, int bufsize)
 {
-	int pos = 0, i;
+	int pos = 0, num, i;
 
 	for (i = 0; i < count; i++) {
 		if (PR_KEY_HOST_ID(keys[i]) != host_id)
 			continue;
-		if (pos)
-			pos += snprintf(buf + pos, bufsize - pos, ", ");
-		pos += snprintf(buf + pos, bufsize - pos, "0x%llx", (unsigned long long)keys[i]);
+		/* The keys come from the device, list only those that fit. */
+		if ((num = dm_snprintf(buf + pos, bufsize - pos, "%s0x%llx", pos ? ", " : "",
+				       (unsigned long long)keys[i])) < 0) {
+			buf[pos] = '\0';
+			break;
+		}
+		pos += num;
 	}
 	return pos;
 }
