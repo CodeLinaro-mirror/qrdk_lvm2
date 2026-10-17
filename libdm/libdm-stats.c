@@ -4851,7 +4851,7 @@ static int _stats_unmap_regions(struct dm_stats *dms, uint64_t group_id,
 	struct dm_stats_group *group = NULL;
 	uint64_t nr_kept, nr_old;
 	struct _extent ext = { .id = 0 };
-	int i;
+	int i, prev;
 
 	group = &dms->groups[group_id];
 
@@ -4868,9 +4868,14 @@ static int _stats_unmap_regions(struct dm_stats *dms, uint64_t group_id,
 	/*
 	 * First pass: delete de-allocated extents and set regroup=1 if
 	 * deleting the current group leader.
+	 *
+	 * Deleting the group leader destroys the group and clears
+	 * group->regions: find the previous member before the region
+	 * is removed.
 	 */
 	i = dm_bit_get_last(group->regions);
-	for (; i >= 0; i = dm_bit_get_prev(group->regions, i)) {
+	for (; i >= 0; i = prev) {
+		prev = dm_bit_get_prev(group->regions, i);
 		region = &dms->regions[i];
 		nr_old++;
 
