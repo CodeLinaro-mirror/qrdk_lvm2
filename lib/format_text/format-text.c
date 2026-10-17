@@ -1369,6 +1369,8 @@ static int _vg_write_file(struct format_instance *fid __attribute__((unused)),
 		log_sys_error("fdopen", temp_file);
 		if (close(fd))
 			log_sys_error("close", temp_file);
+		if (unlink(temp_file) && (errno != ENOENT))
+			log_sys_debug("unlink", temp_file);
 		return 0;
 	}
 
@@ -1378,6 +1380,8 @@ static int _vg_write_file(struct format_instance *fid __attribute__((unused)),
 		log_error("Failed to write metadata to %s.", temp_file);
 		if (fclose(fp))
 			log_sys_error("fclose", temp_file);
+		if (unlink(temp_file) && (errno != ENOENT))
+			log_sys_debug("unlink", temp_file);
 		return 0;
 	}
 

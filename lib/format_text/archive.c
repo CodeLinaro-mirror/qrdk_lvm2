@@ -201,12 +201,16 @@ int archive_vg(struct volume_group *vg,
 		log_error("Couldn't create FILE object for archive.");
 		if (close(fd))
 			log_sys_error("close", temp_file);
+		if (unlink(temp_file) && (errno != ENOENT))
+			log_sys_debug("unlink", temp_file);
 		return 0;
 	}
 
 	if (!text_vg_export_file(vg, desc, fp)) {
 		if (fclose(fp))
 			log_sys_error("fclose", temp_file);
+		if (unlink(temp_file) && (errno != ENOENT))
+			log_sys_debug("unlink", temp_file);
 		return_0;
 	}
 
