@@ -35,4 +35,21 @@ vgck --updatemetadata $vg
 check mirror $vg 4way
 check mirror_legs $vg 4way 2
 
+# Renamed monitored LV has to be repaired by dmeventd as well
+lvrename $vg/4way $vg/2way
+aux disable_dev "$dev3"
+mkfs.ext2 "$DM_DEV_DIR/$vg/2way"
+
+# Wait for dmeventd to drop the failed leg instead of a fixed sleep.
+for i in $(seq 1 60); do
+	[ "$(lvs --noheadings -o segtype $vg/2way 2>/dev/null)" = "linear" ] && break
+	sleep 1
+done
+
+aux enable_dev "$dev3"
+
+vgck --updatemetadata $vg
+
+check linear $vg 2way
+
 vgremove -ff $vg
