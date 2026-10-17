@@ -16,6 +16,7 @@
 #include "libdm/misc/dmlib.h"
 #include "libdm/ioctl/libdm-targets.h"
 #include "libdm-common.h"
+#include "libdm-mountinfo.h"
 #include "libdm/misc/kdev_t.h"
 #include "libdm/misc/dm-ioctl.h"
 
@@ -1994,25 +1995,6 @@ const char *dm_uuid_prefix(void)
 	return _default_uuid_prefix;
 }
 
-static int _is_octal(int a)
-{
-	return (((a) & ~7) == '0');
-}
-
-/* Convert mangled mountinfo into normal ASCII string */
-static void _unmangle_mountinfo_string(const char *src, char *buf)
-{
-	while (*src) {
-		if ((*src == '\\') &&
-		    _is_octal(src[1]) && _is_octal(src[2]) && _is_octal(src[3])) {
-			*buf++ = 64 * (src[1] & 7) + 8 * (src[2] & 7) + (src[3] & 7);
-			src += 4;
-		} else
-			*buf++ = *src++;
-	}
-	*buf = '\0';
-}
-
 /* coverity[+tainted_string_sanitize_content:arg-0] */
 static int _sanitize_line(const char *line) { return 1; }
 
@@ -2021,21 +2003,37 @@ static int _sanitize_line(const char *line) { return 1; }
 /* Fs type and source prefix of a btrfs mount on a DM device */
 #define BTRFS_DM_SOURCE MOUNTINFO_SEP "btrfs /dev/mapper/"
 
-/* Parse one line of mountinfo and unmangled target line */
-static int _mountinfo_parse_line(const char *line, unsigned *maj, unsigned *min, char *buf)
+/* Parse one line of mountinfo and unmangle its mount point */
+static int _mountinfo_parse_line(const char *line, unsigned *maj, unsigned *min,
+				 char *buf, size_t buf_size)
 {
-	char root[PATH_MAX + 1]; /* sscanf needs extra '\0' */
-	char target[PATH_MAX + 1];
+	const char *field;
 	const char *devmapper;
 	struct dm_task *dmt;
 	struct dm_info info;
-	unsigned i;
+	size_t name_size;
+	int pos = 0;
 
-	/* TODO: maybe detect availability of  %ms  glib support ? */
-	if (sscanf(line, "%*u %*u %u:%u %" DM_TO_STRING(PATH_MAX)
-		   "s %" DM_TO_STRING(PATH_MAX) "s",
-		   maj, min, root, target) < 4) {
-		log_error("Failed to parse mountinfo line.");
+	/*
+	 * The kernel mangles one byte into four characters, so decoding the
+	 * field straight from the line keeps a long path from being cut at a
+	 * PATH_MAX-sized copy of the escaped text.  %n reports the start of
+	 * the root field, the first one after the device numbers.
+	 */
+	if ((sscanf(line, "%*u %*u %u:%u %n", maj, min, &pos) != 2) ||
+	    (pos <= 0)) {
+		log_warn("WARNING: Failed to parse mountinfo line.");
+		return 0;
+	}
+
+	/* Root holds only mangled bytes, so the next blank ends it. */
+	field = line + pos;
+	while (!_is_mountinfo_field_end(*field))
+		field++;
+	while (*field == ' ')
+		field++;
+	if (_is_mountinfo_field_end(*field)) {
+		log_warn("WARNING: Failed to parse mountinfo line.");
 		return 0;
 	}
 
@@ -2048,21 +2046,24 @@ static int _mountinfo_parse_line(const char *line, unsigned *maj, unsigned *min,
 	if (*maj == 0 && (devmapper = strstr(line, MOUNTINFO_SEP)) &&
 	    !strncmp(devmapper, BTRFS_DM_SOURCE, sizeof(BTRFS_DM_SOURCE) - 1)) {
 		if (!(dmt = dm_task_create(DM_DEVICE_INFO))) {
-			log_error("Mount info task creation failed.");
+			log_warn("WARNING: Mount info task creation failed.");
 			return 0;
 		}
 		devmapper += sizeof(BTRFS_DM_SOURCE) - 1; /* skip fixed prefix */
-		for (i = 0; devmapper[i] && devmapper[i] != ' ' && i < sizeof(root)-1; ++i)
-			root[i] = devmapper[i];
-		root[i] = 0;
-		_unmangle_mountinfo_string(root, buf);
-		buf[DM_NAME_LEN] = 0; /* cut away */
-
-		if (dm_task_set_name(dmt, buf) &&
+		/*
+		 * A source longer than a DM name cannot name a device we can
+		 * look up, and the workaround is optional: keep the numbers
+		 * the kernel reported instead of failing the whole line.
+		 * DM_NAME_LEN and buf_size both count the terminator.
+		 */
+		name_size = (buf_size < DM_NAME_LEN) ? buf_size : DM_NAME_LEN;
+		if (_unmangle_mountinfo_string(devmapper, buf, name_size) &&
+		    dm_task_set_name(dmt, buf) &&
 		    dm_task_no_open_count(dmt) &&
 		    dm_task_run(dmt) &&
 		    dm_task_get_info(dmt, &info)) {
-			log_debug("Replacing mountinfo device (%u:%u) with matching DM device %s (%u:%u).",
+			log_debug("Replacing mountinfo device (%u:%u) "
+				  "with matching DM device %s (%u:%u).",
 				  *maj, *min, buf, info.major, info.minor);
 			*maj = info.major;
 			*min = info.minor;
@@ -2070,20 +2071,50 @@ static int _mountinfo_parse_line(const char *line, unsigned *maj, unsigned *min,
 		dm_task_destroy(dmt);
 	}
 
-	_unmangle_mountinfo_string(target, buf);
+	if (!_unmangle_mountinfo_string(field, buf, buf_size)) {
+		/*
+		 * Not an error like an unparsable line: the mount point is
+		 * valid but longer than a syscall can name, and it would be
+		 * reported on every read of the table.
+		 */
+		log_debug("Skipping mountinfo line: "
+			  "mount point is longer than PATH_MAX.");
+		return 0;
+	}
 
 	return 1;
 }
 
 /*
- * Function to operate on individual mountinfo line,
- * minor, major and mount target are parsed and unmangled
+ * Walk /proc/self/mountinfo and call read_fn for each parsed line, with
+ * the major/minor the kernel reports and the unmangled mount point.  A
+ * line that cannot be parsed, or whose mount point does not fit
+ * PATH_MAX, is skipped.
+ *
+ * A caller that matches a device must use this rather than
+ * /proc/self/mounts.  mounts has no device numbers, only the mount
+ * source, and that source is a free-form label rather than the mounted
+ * device: for FUSE it is the fsname= string chosen by the user who
+ * mounted it, and mounting needs no privileges (fusermount is setuid
+ * root).  Matching by name therefore ends in stat() of that label,
+ * which proves nothing about the mount: the label can be any device
+ * node, stat() of it returns that node's st_rdev, and the entry then
+ * matches whatever device the label names.  It can also block on a
+ * dead FUSE or NFS source.
+ *
+ * mountinfo instead reports sb->s_dev, the number the kernel assigned
+ * to the mounted superblock.  A FUSE mount gets an anonymous 0:NN that
+ * can never equal a real block device, and a block-backed filesystem
+ * reports the device its superblock opened, so comparing this pair
+ * answers "is this mount that device" directly.  getmntent_r() parses
+ * only the mounts format, so the octal decoder stays.
  */
 int dm_mountinfo_read(dm_mountinfo_line_callback_fn read_fn, void *cb_data)
 {
 	FILE *minfo;
-	char buffer[2 * PATH_MAX];
-	char target[PATH_MAX + 1]; /* unmangled copy of parsed target + '\0' */
+	char *buffer = NULL;
+	size_t buffer_size = 0;
+	char target[PATH_MAX]; /* unmangled mount point; PATH_MAX has '\0' */
 	unsigned maj, min;
 	int r = 1;
 
@@ -2095,14 +2126,31 @@ int dm_mountinfo_read(dm_mountinfo_line_callback_fn read_fn, void *cb_data)
 		return 0;
 	}
 
-	while (!feof(minfo) && fgets(buffer, sizeof(buffer), minfo))
+	/*
+	 * Mount point is not limited by PATH_MAX, so a line can be
+	 * arbitrarily long.  Read whole lines, so the tail of a long
+	 * line is never parsed as if it were another mountinfo line.
+	 * One beyond PATH_MAX cannot be named to a syscall, so skip
+	 * that line instead of cutting it: the rest of the table is
+	 * still valid, and one unrelated mount point must not hide
+	 * the device the caller is looking for.
+	 */
+	while (getline(&buffer, &buffer_size, minfo) > 0) {
 		if (!_sanitize_line(buffer) ||
-		    !_mountinfo_parse_line(buffer, &maj, &min, target) ||
-		    !read_fn(buffer, maj, min, target, cb_data)) {
+		    !_mountinfo_parse_line(buffer, &maj, &min, target,
+					   sizeof(target))) {
+			stack;
+			continue;
+		}
+
+		if (!read_fn(buffer, maj, min, target, cb_data)) {
 			stack;
 			r = 0;
 			break;
 		}
+	}
+
+	free(buffer);
 
 	if (fclose(minfo))
 		log_sys_error("fclose", _mountinfo);

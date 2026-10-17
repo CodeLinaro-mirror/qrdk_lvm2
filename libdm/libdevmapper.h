@@ -1610,8 +1610,11 @@ typedef int (*dm_mountinfo_line_callback_fn) (char *line, unsigned maj, unsigned
 					      char *target, void *cb_data);
 
 /*
- * Read all lines from /proc/self/mountinfo,
- * for each line calls read_fn callback.
+ * Read /proc/self/mountinfo and call read_fn for each parsed line.
+ * A line that cannot be parsed, or whose mount point does not fit
+ * PATH_MAX, is skipped: a scan that returns 1 is not proof that a
+ * device is not mounted.
+ * Returns 0 only when the file cannot be opened or read_fn fails.
  */
 int dm_mountinfo_read(dm_mountinfo_line_callback_fn read_fn, void *cb_data);
 
