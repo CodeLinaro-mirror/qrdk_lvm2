@@ -4709,11 +4709,18 @@ int lv_raid_merge(struct logical_volume *image_lv)
 		return 0;
 	}
 
+	seg = first_seg(lv);
+
+	/* Only raid1 images can be split off with --trackchanges. */
+	if (!seg_is_raid1(seg)) {
+		log_error("Unable to merge %s into non-raid1 LV %s.",
+			  display_lvname(image_lv), display_lvname(lv));
+		return 0;
+	}
+
 	/* Ensure primary LV is not active elsewhere. */
 	if (!lockd_lv(vg->cmd, lv, "ex", 0))
 		return_0;
-
-	seg = first_seg(lv);
 	for (s = 0; s < seg->area_count; ++s)
 		if (seg_lv(seg, s) == image_lv)
 			meta_lv = seg_metalv(seg, s);
