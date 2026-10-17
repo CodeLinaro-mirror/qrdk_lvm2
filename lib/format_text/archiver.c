@@ -639,6 +639,22 @@ void check_current_backup(struct volume_group *vg)
 	if (vg_is_exported(vg))
 		return;
 
+	/*
+	 * The backup file is found by VG name only, so VGs sharing one name
+	 * would each see the other's backup as out-of-date and replace it.
+	 * A foreign VG may use the name of a local VG without being counted
+	 * as a duplicate (vgcfgbackup --foreign can still back it up).
+	 */
+	if (!is_system_id_allowed(vg->cmd, vg->system_id)) {
+		log_debug("Skipping check for current backup of foreign VG %s.", vg->name);
+		return;
+	}
+
+	if (lvmcache_has_duplicate_local_vgname((const char *)&vg->id, vg->name)) {
+		log_debug("Skipping check for current backup of duplicate VG name %s.", vg->name);
+		return;
+	}
+
 	if (dm_snprintf(path, sizeof(path), "%s/%s",
 			vg->cmd->backup_params->dir, vg->name) < 0) {
 		log_warn("WARNING: Failed to generate backup pathname %s/%s.",
