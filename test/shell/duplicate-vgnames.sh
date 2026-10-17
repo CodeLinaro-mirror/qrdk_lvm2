@@ -373,6 +373,14 @@ grep $UUID1 out
 grep $UUID2 out
 grep $UUID3 out
 
+# VGs with the same name must not replace each other's backup
+aux lvmconf "backup/backup = 1" "backup/archive = 1"
+vgs --foreign
+vgscan
+test ! -e etc/backup/$vg1
+not ls etc/archive/${vg1}_*
+aux lvmconf "backup/backup = 0" "backup/archive = 0"
+
 not vgs -o+uuid $vg1 |tee out
 not grep $vg1 out
 not vgs --foreign -o+uuid $vg1 |tee out
