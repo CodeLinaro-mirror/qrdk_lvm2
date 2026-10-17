@@ -14,6 +14,7 @@
 
 #include "libdevmapper-event.h"
 #include "dmeventd.h"
+#include "dmeventd_fetch.h"
 #include "libdm/misc/dm-logging.h"
 #include "base/memory/zalloc.h"
 
@@ -788,30 +789,16 @@ int dm_event_unregister_handler(const struct dm_event_handler *dmevh)
 	return ret;
 }
 
-/* Fetch a string off src and duplicate it into *dest. */
-/* FIXME: move to separate module to share with the daemon. */
-static char *_fetch_string(char **src, const int delimiter)
-{
-	char *p, *ret;
-	size_t len = (p = strchr(*src, delimiter)) ?
-		(size_t)(p - *src) : strlen(*src);
-
-	if ((ret = strndup(*src, len)))
-		*src += len + 1;
-
-	return ret;
-}
-
 /* Parse a device message from the daemon. */
 static int _parse_message(struct dm_event_daemon_message *msg, char **dso_name,
 			 char **uuid, unsigned *evmask)
 {
-	char *id;
+	char *id = NULL;
 	char *p = msg->data;
 
-	if ((id = _fetch_string(&p, ' ')) &&
-	    (*dso_name = _fetch_string(&p, ' ')) &&
-	    (*uuid = _fetch_string(&p, ' '))) {
+	if (_fetch_string(&id, &p, ' ') &&
+	    _fetch_string(dso_name, &p, ' ') &&
+	    _fetch_string(uuid, &p, ' ')) {
 		*evmask = atoi(p);
 		free(id);
 		return 0;

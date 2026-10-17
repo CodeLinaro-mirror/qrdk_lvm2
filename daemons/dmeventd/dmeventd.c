@@ -19,6 +19,7 @@
 
 #include "libdevmapper-event.h"
 #include "dmeventd.h"
+#include "dmeventd_fetch.h"
 
 #include "libdm/misc/dm-logging.h"
 #include "base/memory/zalloc.h"
@@ -646,58 +647,6 @@ static int _pthread_create_smallstack(pthread_t *t, void *(*fun)(void *), void *
 	pthread_attr_destroy(&attr);
 
 	return -r;
-}
-
-/*
- * Fetch a string off src and duplicate it into *ptr.
- * Pay attention to zero-length and 'empty' strings ('-').
- */
-/* FIXME? move to libdevmapper to share with the client lib (need to
-   make delimiter a parameter then) */
-static int _fetch_string(char **ptr, char **src, const int delimiter)
-{
-	int ret = 1;
-	char *p;
-	size_t len;
-	*ptr = NULL; /* Empty field returns NULL pointer */
-
-	if ((*src)[0] == '-') {
-		/* Could be empty field '-', handle without allocation */
-		if ((*src)[1] == '\0') {
-			(*src)++;
-			goto out;
-		} else if ((*src)[1] == delimiter) {
-			(*src) += 2;
-			goto out;
-		}
-	}
-
-	if ((p = strchr(*src, delimiter))) {
-		if (*src < p) {
-			*p = 0; /* Temporary exit with \0 */
-			if (!(*ptr = strdup(*src))) {
-				log_error("Failed to fetch item %s.", *src);
-				ret = 0; /* Allocation fail */
-			}
-			*p = delimiter;
-			*src = p;
-		}
-		(*src)++; /* Skip delimiter, next field */
-	} else if ((len = strlen(*src))) {
-		/* No delimiter, item ends with '\0'.
-		 * Leave the cursor on the terminating NUL: advancing past it
-		 * would make the next field read out of bounds whenever the
-		 * message has fewer fields than the caller asks for.  All
-		 * following fields are then parsed as empty.
-		 */
-		if (!(*ptr = strdup(*src))) {
-			log_error("Failed to fetch last item %s.", *src);
-			ret = 0; /* Fail */
-		}
-		*src += len;
-	}
-out:
-	return ret;
 }
 
 /* Free message memory. */

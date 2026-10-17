@@ -19,7 +19,8 @@
  * Whitebox unit test: the client message parser and the client FIFO
  * helpers are static in dmeventd.c.  Include the daemon source itself
  * (with main() renamed) so the tests run against the exact code that
- * ships, without exporting the internals just for testing.
+ * ships, without exporting the internals just for testing.  The field
+ * parser itself comes from the shared dmeventd_fetch.h.
  */
 int dmeventd_main_unused(int argc, char *argv[]);
 #define main dmeventd_main_unused
