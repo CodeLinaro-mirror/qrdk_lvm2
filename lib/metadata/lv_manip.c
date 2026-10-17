@@ -2001,7 +2001,7 @@ static uint32_t _stripes_per_mimage(struct lv_segment *seg)
 {
 	struct lv_segment *last_lvseg;
 
-	if (seg_is_mirrored(seg) && seg->area_count && seg_type(seg, 0) == AREA_LV) {
+	if (seg_is_mirrored(seg) && seg_first_area_is_lv(seg)) {
 		last_lvseg = dm_list_item(dm_list_last(&seg_lv(seg, 0)->segments), struct lv_segment);
 		if (last_lvseg && seg_is_striped(last_lvseg))
 			return last_lvseg->area_count;

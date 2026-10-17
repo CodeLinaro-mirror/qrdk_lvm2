@@ -861,8 +861,7 @@ struct logical_volume *lv_data_lv(const struct logical_volume *lv)
 	 * an area and that area really is an LV.  A segment with no
 	 * areas would only make seg_type() report an internal error.
 	 */
-	return (seg && seg->area_count &&
-		(seg_type(seg, 0) == AREA_LV)) ? seg_lv(seg, 0) : NULL;
+	return seg_first_area_is_lv(seg) ? seg_lv(seg, 0) : NULL;
 }
 
 static char *_do_lv_data_lv_dup(struct dm_pool *mem, const struct logical_volume *lv,
@@ -997,7 +996,7 @@ static char *_do_lv_move_pv_dup(struct dm_pool *mem, const struct logical_volume
 				int uuid)
 {
 	struct logical_volume *mimage0_lv;
-	struct lv_segment *seg;
+	struct lv_segment *seg, *pvmove_seg;
 	struct pv_segment *pvseg;
 
 	dm_list_iterate_items(seg, &lv->segments) {
@@ -1009,9 +1008,18 @@ static char *_do_lv_move_pv_dup(struct dm_pool *mem, const struct logical_volume
 						  "Bad pvmove structure");
 					return NULL;
 				}
-				pvseg = seg_pvseg(first_seg(mimage0_lv), 0);
+				pvmove_seg = first_seg(mimage0_lv);
 			} else /* Segment pvmove */
-				pvseg = seg_pvseg(seg, 0);
+				pvmove_seg = seg;
+
+			/* Source of pvmove is always a segment on a PV */
+			if (!seg_first_area_is_pv(pvmove_seg)) {
+				log_error("LV %s has pvmove segment that is not on a PV.",
+					  display_lvname(lv));
+				return NULL;
+			}
+
+			pvseg = seg_pvseg(pvmove_seg, 0);
 
 			if (!pvseg) {
 				log_error(INTERNAL_ERROR

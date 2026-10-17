@@ -1556,4 +1556,12 @@ struct logical_volume *_seg_metalv(const struct lv_segment *seg, uint32_t s, con
 #define seg_pv(seg, s)			_seg_pv((seg), (s), __func__)
 #define seg_metalv(seg, s)		_seg_metalv((seg), (s), __func__)
 
+/* True when seg has a first area and that area holds a PV segment. */
+#define seg_first_area_is_pv(seg) \
+	((seg) && (seg)->area_count && (seg_type((seg), 0) == AREA_PV))
+
+/* True when seg has a first area and that area holds an LV. */
+#define seg_first_area_is_lv(seg) \
+	((seg) && (seg)->area_count && (seg_type((seg), 0) == AREA_LV))
+
 #endif

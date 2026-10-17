@@ -1494,7 +1494,7 @@ static int _remove_mirrors_from_segments(struct logical_volume *lv,
 
 const char *get_pvmove_pvname_from_lv_mirr(const struct logical_volume *lv_mirr)
 {
-	struct lv_segment *seg;
+	struct lv_segment *seg, *mimage_seg;
 	struct device *dev;
 
 	dm_list_iterate_items(seg, &lv_mirr->segments) {
@@ -1507,7 +1507,10 @@ const char *get_pvmove_pvname_from_lv_mirr(const struct logical_volume *lv_mirr)
 			return dev_name(dev);
 		}
 		if (seg_type(seg, 0) == AREA_LV) {
-			dev = seg_dev(first_seg(seg_lv(seg, 0)), 0);
+			mimage_seg = first_seg(seg_lv(seg, 0)); /* mimage_0 segment0 */
+			if (!seg_first_area_is_pv(mimage_seg))
+				return NULL;
+			dev = seg_dev(mimage_seg, 0);
 			if (!dev || dm_list_empty(&dev->aliases))
 				return NULL;
 			return dev_name(dev);
@@ -1560,7 +1563,7 @@ struct logical_volume *find_pvmove_lv(struct volume_group *vg,
 {
 	struct lv_list *lvl;
 	struct logical_volume *lv;
-	struct lv_segment *seg;
+	struct lv_segment *seg, *mimage_seg;
 
 	/* Loop through all LVs */
 	dm_list_iterate_items(lvl, &vg->lvs) {
@@ -1574,10 +1577,11 @@ struct logical_volume *find_pvmove_lv(struct volume_group *vg,
 		 * segment will be a mirror containing
 		 * mimages (i.e. AREA_LVs)
 		 */
-		if (seg_type(first_seg(lv), 0) == AREA_LV) {
-			seg = first_seg(lv);            /* the mirror segment */
-			seg = first_seg(seg_lv(seg, 0)); /* mimage_0 segment0 */
-			if (seg_dev(seg, 0) != dev)
+		seg = first_seg(lv);            /* the mirror segment */
+		if (seg_first_area_is_lv(seg)) {
+			mimage_seg = first_seg(seg_lv(seg, 0)); /* mimage_0 segment0 */
+			if (!seg_first_area_is_pv(mimage_seg) ||
+			    (seg_dev(mimage_seg, 0) != dev))
 				continue;
 			return lv;
 		}
@@ -1587,7 +1591,7 @@ struct logical_volume *find_pvmove_lv(struct volume_group *vg,
 		 * first areas for the requested device
 		 */
 		dm_list_iterate_items(seg, &lv->segments) {
-			if (seg_type(seg, 0) != AREA_PV)
+			if (!seg_first_area_is_pv(seg))
 				continue;
 			if (seg_dev(seg, 0) != dev)
 				continue;

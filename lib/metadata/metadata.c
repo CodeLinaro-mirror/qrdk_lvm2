@@ -2121,7 +2121,7 @@ static int _lv_read_ahead_single(struct logical_volume *lv, void *data)
 		return 0;
 	}
 
-	if (seg && seg->area_count && seg_type(seg, 0) == AREA_PV)
+	if (seg_first_area_is_pv(seg))
 		dev_get_read_ahead(seg_pv(seg, 0)->dev, &seg_read_ahead);
 
 	if (seg_read_ahead > *read_ahead)
