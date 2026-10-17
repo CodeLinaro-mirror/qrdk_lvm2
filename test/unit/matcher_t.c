@@ -109,6 +109,38 @@ static void test_kabi_query(void *fixture)
 	}
 }
 
+static void test_closure_prefix(void *fixture)
+{
+	// A prefix shared with another pattern must stay inside (...)?, (...)* and (...)+
+	static const struct {
+		const char * const patterns[2];
+		const char *input;
+		int r;
+	} _cases[] = {
+		{{"^(ab)?x$", "^ay$"}, "x", 0},
+		{{"^(ab)?x$", "^ay$"}, "abx", 0},
+		{{"^(ab)?x$", "^ay$"}, "ax", -1},
+		{{"^(ab)?x$", "^ay$"}, "ay", 1},
+		{{"^ay$", "^(ab)*x$"}, "x", 1},
+		{{"^ay$", "^(ab)*x$"}, "ababx", 1},
+		{{"^ay$", "^(ab)*x$"}, "abbx", -1},
+		{{"^(ca)+b", "^c$"}, "cacab", 0},
+		{{"^(ca)+b", "^c$"}, "caab", -1},
+		{{"^/dev/loop[0-9]+p[0-9]+$", "^/dev/loop[0-9]+(p[0-9]+)?$"}, "/dev/loop0", 1},
+		{{"^/dev/loop[0-9]+p[0-9]+$", "^/dev/loop[0-9]+(p[0-9]+)?$"}, "/dev/loop0p1", 1},
+	};
+
+	unsigned i;
+	struct dm_pool *mem = fixture;
+	struct dm_regex *scanner;
+
+	for (i = 0; i < DM_ARRAY_SIZE(_cases); i++) {
+		scanner = dm_regex_create(mem, _cases[i].patterns, 2);
+		T_ASSERT(scanner != NULL);
+		T_ASSERT_EQUAL(dm_regex_match(scanner, _cases[i].input), _cases[i].r);
+	}
+}
+
 static void test_invalid_patterns(void *fixture)
 {
 	struct dm_pool *mem = fixture;
@@ -143,6 +175,7 @@ void regex_tests(struct dm_list *all_tests)
 	T("invalid-patterns", "test that invalid regexes are rejected", test_invalid_patterns);
 	T("matching", "test the matcher with a variety of regexes", test_matching);
 	T("kabi-query", "test the matcher with some specific patterns", test_kabi_query);
+	T("closure-prefix", "test common prefixes are not lifted out of closures", test_closure_prefix);
 
 	dm_list_add(all_tests, &ts->list);
 }

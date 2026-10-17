@@ -35,3 +35,11 @@ grep "$GROUP_NAME" out
 # Remove the group and its regions
 dmstats delete --groupid 0 "$dev1"
 
+# The alias ends at the first ':' of the stored group descriptor, so an alias
+# containing ':' could replace the member list and must not be stored
+dmstats create "$dev1"
+dmstats create "$dev1"
+not dmstats group --alias 'x":0-1#' --regions 0 "$dev1"
+dmsetup message "$dev1" 0 @stats_list |& tee out
+not grep DMS_GROUP out
+dmstats delete --allregions "$dev1"
