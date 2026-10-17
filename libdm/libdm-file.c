@@ -146,12 +146,27 @@ int dm_create_lockfile(const char *lockfile)
 	char buffer[50];
 	int retries = 0;
 
+	/*
+	 * Owner access only: anyone able to open the file for reading
+	 * can hold a shared fcntl() lock on it and block our F_WRLCK.
+	 * O_CREAT applies the mode only to a new file, so tighten an
+	 * existing one below.
+	 */
 	if ((fd = open(lockfile, O_CREAT | O_WRONLY,
-		       (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH))) < 0) {
-		log_error("Cannot open lockfile [%s], error was [%s]",
-			  lockfile, strerror(errno));
+		       (S_IRUSR | S_IWUSR))) < 0) {
+		log_sys_error("open", lockfile);
 		return 0;
 	}
+
+	/*
+	 * A 0644 lockfile left behind by a crashed older daemon would
+	 * stay readable, and the shared-lock denial would survive the
+	 * upgrade.  A failure here is not fatal: the file still works
+	 * as the lock.
+	 */
+	if (fchmod(fd, S_IRUSR | S_IWUSR))
+		log_debug("Cannot set permissions on lockfile [%s], %s.",
+			  lockfile, strerror(errno));
 
 	lock.l_type = F_WRLCK;
 	lock.l_start = 0;
