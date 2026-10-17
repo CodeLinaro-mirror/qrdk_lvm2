@@ -322,7 +322,7 @@ commands require the use of \fB--alldevices\fP when used in this way.
 .
 .TP
 \fB--alias\fP \fIname\fP
-Specify an alias name for a group.
+Specify an alias name for a group. The name must not contain a colon.
 .
 .TP
 .B --alldevices

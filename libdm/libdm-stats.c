@@ -751,6 +751,20 @@ static void _check_group_regions_present(struct dm_stats *dms,
 #define DMS_AUX_SEP_CHAR '#'
 #define DMS_GROUP_QUOTE '"'
 
+/*
+ * Check that an alias can be stored in a group descriptor:
+ * _parse_aux_data_group() ends the alias at the first DMS_GROUP_SEP.
+ */
+static int _stats_check_alias(const char *alias)
+{
+	if (alias && strchr(alias, DMS_GROUP_SEP)) {
+		log_error("Group alias \"%s\" must not contain '%c'.",
+			  alias, DMS_GROUP_SEP);
+		return 0;
+	}
+	return 1;
+}
+
 static int _parse_aux_data_group(struct dm_stats *dms,
 				 struct dm_stats_region *region,
 				 struct dm_stats_group *group)
@@ -3454,6 +3468,9 @@ int dm_stats_set_alias(struct dm_stats *dms, uint64_t group_id, const char *alia
 	if (!dms->regions || !dms->groups || !alias)
 		return_0;
 
+	if (!_stats_check_alias(alias))
+		return_0;
+
 	if (group_id & DM_STATS_WALK_GROUP) {
 		if (group_id == DM_STATS_WALK_GROUP)
 			group_id = dms->cur_group;
@@ -4182,6 +4199,9 @@ static int _stats_create_group(struct dm_stats *dms, dm_bitset_t regions,
 {
 	struct dm_stats_group *group;
 	int i = dm_bit_get_first(regions);
+
+	if (!_stats_check_alias(alias))
+		return_0;
 
 	if (i < 0) {
 		/* group has no regions? */

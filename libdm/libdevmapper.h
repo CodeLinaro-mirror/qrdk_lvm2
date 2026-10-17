@@ -1316,7 +1316,8 @@ const char *dm_stats_get_current_region_aux_data(const struct dm_stats *dms);
  * of region_id values that will be included in the group. The first
  * region_id found will be the group leader. Ranges of identifiers may
  * be expressed as "M-N", where M and N are the start and end region_id
- * values for the range.
+ * values for the range. The alias may be NULL; otherwise it must not
+ * contain a colon, which ends it in the stored group descriptor.
  */
 int dm_stats_create_group(struct dm_stats *dms, const char *members,
 			  const char *alias, uint64_t *group_id);
@@ -1330,8 +1331,11 @@ int dm_stats_create_group(struct dm_stats *dms, const char *members,
 int dm_stats_delete_group(struct dm_stats *dms, uint64_t group_id, int remove_regions);
 
 /*
- * Set an alias for this group or region. The alias will be returned
- * instead of the normal dm-stats name for this region or group.
+ * Set an alias for this group. The alias will be returned instead of
+ * the normal dm-stats name for the group. The ID must be the group ID,
+ * not one of its member region IDs.
+ * The alias must not contain a colon, the separator that ends it in
+ * the stored group descriptor.
  */
 int dm_stats_set_alias(struct dm_stats *dms, uint64_t group_id,
 		       const char *alias);
