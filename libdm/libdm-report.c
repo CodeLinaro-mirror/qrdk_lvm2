@@ -1366,7 +1366,6 @@ struct dm_report *dm_report_init(uint32_t *report_types,
 	if (report_types)
 		rh->report_types = *report_types;
 
-	rh->separator = output_separator;
 	rh->fields = fields;
 	rh->types = types;
 	rh->private = private_data;
@@ -1397,6 +1396,14 @@ struct dm_report *dm_report_init(uint32_t *report_types,
 	if (!(rh->mem = dm_pool_create("report", 10 * 1024))) {
 		log_error("dm_report_init: allocation of memory pool failed");
 		dm_free(rh);
+		return NULL;
+	}
+
+	/* Report may outlive caller's string (e.g. a config tree value). */
+	if (output_separator &&
+	    !(rh->separator = dm_pool_strdup(rh->mem, output_separator))) {
+		log_error("dm_report_init: dm_pool_strdup failed");
+		dm_report_free(rh);
 		return NULL;
 	}
 
