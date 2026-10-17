@@ -416,12 +416,16 @@ static int _find_leftmost_common(struct rx_node *or,
 	unsigned left_depth = _depth(left, leftmost);
 	unsigned right_depth = _depth(right, leftmost);
 
-	while (left_depth > right_depth && left->type != OR) {
+	/*
+	 * Only descend through CAT nodes.  Anything below STAR, PLUS or QUEST
+	 * is repeated or optional, so it must not be lifted out of the closure.
+	 */
+	while (left_depth > right_depth && left->type == CAT) {
 		left = LEFT(left);
 		left_depth--;
 	}
 
-	while (right_depth > left_depth && right->type != OR) {
+	while (right_depth > left_depth && right->type == CAT) {
 		right = LEFT(right);
 		right_depth--;
 	}
@@ -437,7 +441,7 @@ static int _find_leftmost_common(struct rx_node *or,
 				return 1;
 			}
 		}
-		if (left->type == OR || right->type == OR)
+		if (left->type != CAT || right->type != CAT)
 			break;
 		left = LEFT(left);
 		right = LEFT(right);
