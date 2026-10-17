@@ -617,6 +617,39 @@ int backup_to_file(const char *file, const char *desc, struct volume_group *vg)
 }
 
 /*
+ * A backup file is only useful if the metadata written to it can be read
+ * back, and a command that only reads the VG updates the backup when the
+ * file is out of date.  Export and re-import to check that, using the same
+ * exporter and config parser as the device write in _vg_write_raw(), which
+ * validates the text it is about to write in exactly this way.
+ *
+ * The import here deliberately uses vg_from_config_tree() rather than
+ * import_vg_from_config_tree(): the latter calls set_pv_devices() on the fid
+ * it is handed, and the fid here belongs to the VG being read.
+ *
+ * When the check fails the caller skips the backup instead of writing one
+ * that would never look up to date.
+ */
+static int _vg_export_is_readable(struct volume_group *vg)
+{
+	struct dm_config_tree *cft;
+	struct volume_group *vg_copy;
+
+	if (!(cft = export_vg_to_config_tree(vg)))
+		return_0;
+
+	vg_copy = vg_from_config_tree(vg->cmd, cft);
+	dm_config_destroy(cft);
+
+	if (!vg_copy)
+		return_0;
+
+	release_vg(vg_copy);
+
+	return 1;
+}
+
+/*
  * Update backup (and archive) if they're out-of-date or don't exist.
  *
  * This function is not supposed to log_error
@@ -669,6 +702,15 @@ void check_current_backup(struct volume_group *vg)
 	    (id_equal(&vg->id, &vg_backup->id))) {
 		log_suppress(old_suppress);
 		release_vg(vg_backup);
+		return;
+	}
+
+	if (!_vg_export_is_readable(vg)) {
+		log_suppress(old_suppress);
+		log_warn("WARNING: Skipping backup of volume group %s with metadata that cannot be read back.",
+			 vg->name);
+		if (vg_backup)
+			release_vg(vg_backup);
 		return;
 	}
 	log_suppress(old_suppress);
