@@ -604,6 +604,11 @@ int dev_get_partition_number(struct device *dev, int *num)
 #define PART_GPT_MAGIC 0x5452415020494645UL /* "EFI PART" string */
 #define PART_GPT_ENTRIES_FIELDS_OFFSET UINT64_C(0x48)
 #define PART_GPT_MIN_ENTRY_SIZE 128
+/*
+ * Usual table has 128 entries of 128 bytes (16KiB).
+ * Kernel ignores tables above KMALLOC_MAX_SIZE (commonly 4MiB).
+ */
+#define PART_GPT_MAX_TABLE_SIZE (UINT64_C(4) * 1024 * 1024)
 
 struct partition {
 	uint8_t boot_ind;
@@ -718,6 +723,13 @@ static int _has_gpt_partition_table(struct device *dev)
 
 	if (!nr_entries)
 		return 0;
+
+	/* Fitting the device is not enough to limit the number of scanned entries */
+	if ((uint64_t) nr_entries * sz_entry > PART_GPT_MAX_TABLE_SIZE) {
+		log_debug("GPT partition table with %u entries of size %u too large on %s.",
+			  nr_entries, sz_entry, dev_name(dev));
+		return 0;
+	}
 
 	if (!dev_get_size(dev, &dev_size_sectors))
 		return_0;
