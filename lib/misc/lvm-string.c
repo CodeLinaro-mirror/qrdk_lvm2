@@ -137,6 +137,21 @@ void copy_systemid_chars(const char *src, char *dst)
 	*d = '\0';
 }
 
+/*
+ * Replace every character that is not printable ASCII with '?'.
+ * Used for strings read from metadata without a restricted character
+ * set (e.g. creation_host) before they are printed, so a crafted
+ * value cannot add lines or terminal control sequences to the output.
+ */
+void sanitize_printable_ascii(char *str)
+{
+	unsigned char *s;
+
+	for (s = (unsigned char *) str; *s; s++)
+		if (!isascii(*s) || !isprint(*s))
+			*s = '?';
+}
+
 static const char *_lvname_has_reserved_prefix(const char *lvname)
 {
 	static const char _prefixes[][12] = {

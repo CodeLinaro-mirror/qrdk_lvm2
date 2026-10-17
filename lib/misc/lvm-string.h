@@ -44,6 +44,7 @@ name_error_t validate_name_detailed(const char *name);
 int validate_tag(const char *n);
 
 void copy_systemid_chars(const char *src, char *dst);
+void sanitize_printable_ascii(char *str);
 
 int apply_lvname_restrictions(const char *name);
 int is_component_lvname(const char *name);

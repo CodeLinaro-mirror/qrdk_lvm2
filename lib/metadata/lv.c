@@ -1744,7 +1744,15 @@ char *lv_removal_time_dup(struct dm_pool *mem, const struct logical_volume *lv, 
 
 char *lv_host_dup(struct dm_pool *mem, const struct logical_volume *lv)
 {
-	return dm_pool_strdup(mem, lv->hostname ? : "");
+	char *hostname;
+
+	if (!(hostname = dm_pool_strdup(mem, lv->hostname ? : "")))
+		return_NULL;
+
+	/* Hostname read from metadata is not validated */
+	sanitize_printable_ascii(hostname);
+
+	return hostname;
 }
 
 int lv_active_change(struct cmd_context *cmd, struct logical_volume *lv,
