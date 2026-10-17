@@ -184,6 +184,17 @@ static int _read_str_list(struct dm_pool *mem, struct dm_list *list, const struc
 	return 1;
 }
 
+static int _read_tag_list(struct dm_pool *mem, struct dm_list *list, const struct dm_config_value *cv)
+{
+	const struct dm_config_value *cv1;
+
+	for (cv1 = cv; cv1; cv1 = cv1->next)
+		if (cv1->type == DM_CFG_STRING && !validate_tag(cv1->v.str))
+			return_0;
+
+	return _read_str_list(mem, list, cv);
+}
+
 static int _read_pv(struct cmd_context *cmd,
 		    struct format_type *fmt,
 		    struct format_instance *fid,
@@ -303,7 +314,7 @@ static int _read_pv(struct cmd_context *cmd,
 
 	/* Optional tags */
 	if (dm_config_get_list(pvn, "tags", &cv) &&
-	    !(_read_str_list(mem, &pv->tags, cv))) {
+	    !(_read_tag_list(mem, &pv->tags, cv))) {
 		log_error("Couldn't read tags for physical volume %s in %s.",
 			  pv_dev_name(pv), vg->name);
 		return 0;
@@ -492,7 +503,7 @@ static int _read_segment(struct cmd_context *cmd,
 
 	/* Optional tags */
 	if (dm_config_get_list(sn_child, "tags", &cv) &&
-	    !(_read_str_list(mem, &seg->tags, cv))) {
+	    !(_read_tag_list(mem, &seg->tags, cv))) {
 		log_error("Couldn't read tags for a segment of %s/%s.",
 			  lv->vg->name, lv->name);
 		return 0;
@@ -789,7 +800,7 @@ static int _read_lvnames(struct cmd_context *cmd,
 
 	/* Optional tags */
 	if (dm_config_get_list(lvn, "tags", &cv) &&
-	    !(_read_str_list(mem, &lv->tags, cv))) {
+	    !(_read_tag_list(mem, &lv->tags, cv))) {
 		log_error("Couldn't read tags for logical volume %s.",
 			  display_lvname(lv));
 		return 0;
@@ -1297,7 +1308,7 @@ static struct volume_group *_read_vg(struct cmd_context *cmd,
 
 	/* Optional tags */
 	if (dm_config_get_list(vgn, "tags", &cv) &&
-	    !(_read_str_list(mem, &vg->tags, cv))) {
+	    !(_read_tag_list(mem, &vg->tags, cv))) {
 		log_error("Couldn't read tags for volume group %s.", vg->name);
 		goto bad;
 	}
