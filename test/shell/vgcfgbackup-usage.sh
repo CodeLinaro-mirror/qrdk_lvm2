@@ -83,3 +83,13 @@ vgcfgrestore -f "backup.$$1" $vg
 vgchange -an $vg
 vgremove -f $vg
 
+# Expiring archives of a VG must not touch archives of "<vg>_<suffix>" VGs
+aux lvmconf "backup/retain_min = 2" "backup/retain_days = 0"
+vg2=${vg1}_data
+vgcreate $SHARED $vg1 "$dev1"
+vgcreate $SHARED $vg2 "$dev2"
+for i in 1 2 3; do lvcreate -an -Zn -l1 $vg2; done
+for i in 1 2 3; do lvcreate -an -Zn -l1 $vg1; done
+test "$(ls etc/archive/${vg1}_[0-9]*.vg | wc -l)" -eq 2
+test "$(ls etc/archive/${vg2}_[0-9]*.vg | wc -l)" -eq 2
+vgremove -ff $vg1 $vg2
