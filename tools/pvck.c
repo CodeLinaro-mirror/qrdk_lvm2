@@ -433,6 +433,13 @@ static int _dump_all_text(struct cmd_context *cmd, struct settings *set, const c
 	unsigned count;
 	int len;
 
+	/* The text area searched below begins after the mda_header sector. */
+	if (mda_size < MDA_HEADER_SIZE) {
+		log_print("CHECK: metadata area at %llu size %llu too small for mda_header",
+			  (unsigned long long)mda_offset, (unsigned long long)mda_size);
+		return 0;
+	}
+
 	if (tofile) {
 		if (!(fp = fopen(tofile, "wx"))) {
 			log_error("Failed to create file %s.", tofile);
@@ -1410,7 +1417,8 @@ static int _dump_mda_header(struct cmd_context *cmd, struct settings *set,
 			goto out;
 		}
 
-		_dump_all_text(cmd, set, tofile, dev, def, mda_num, mda_offset, mda_size, mda_buf);
+		if (!_dump_all_text(cmd, set, tofile, dev, def, mda_num, mda_offset, mda_size, mda_buf))
+			bad++;
 		free(mda_buf);
 	}
 
@@ -1589,6 +1597,7 @@ static int _dump_search(struct cmd_context *cmd, const char *dump, struct settin
 	int found_label = 0;
 	int mda_count = 0;
 	int set_vals = 0;
+	int r;
 
 	if (arg_is_set(cmd, file_ARG)) {
 		if (!(tofile = arg_str_value(cmd, file_ARG, NULL)))
@@ -1791,10 +1800,18 @@ static int _dump_search(struct cmd_context *cmd, const char *dump, struct settin
 		return 0;
 	}
 
-	_dump_all_text(cmd, set, tofile, dev, def, mda_num, mda_offset, mda_size, buf);
+	r = _dump_all_text(cmd, set, tofile, dev, def, mda_num, mda_offset, mda_size, buf);
 
 	free(buf);
-	return 1;
+
+	/*
+	 * A metadata area too small for a header is reported with a CHECK
+	 * line, which may have gone to the output file, so the failure also
+	 * needs an error.  Do not repeat one an earlier failure logged.
+	 */
+	if (!r && !error_message_produced())
+		log_error("Failed to dump metadata text.");
+	return r;
 }
 
 /* all sizes and offsets in bytes */
