@@ -367,7 +367,7 @@ static int _dev_read_reservation_scsi(struct cmd_context *cmd, struct device *de
 	const char *devname;
 	sg_io_hdr_t io_hdr;
 	unsigned char sense_buf[32];
-	unsigned char response_buf[READRES_RESPONSE_SIZE];
+	unsigned char response_buf[READRES_RESPONSE_SIZE] = { 0 };
 	unsigned char cdb[PRIN_CMDLEN];
 	uint32_t add_len_be, add_len;
 	uint32_t pr_gen_be, pr_gen;
@@ -503,7 +503,7 @@ static int _dev_find_key_scsi(struct cmd_context *cmd, struct device *dev, int m
 		return 0;
 	}
 
-	if (!(response_buf = malloc(READKEYS_RESPONSE_SIZE)))
+	if (!(response_buf = zalloc(READKEYS_RESPONSE_SIZE)))
 		goto out;
 
 	response_len = READKEYS_RESPONSE_SIZE;
@@ -560,6 +560,18 @@ static int _dev_find_key_scsi(struct cmd_context *cmd, struct device *dev, int m
 	memcpy(&add_len_be, response_buf + 4, 4);
 	pr_gen = be32toh(pr_gen_be);
 	add_len = be32toh(add_len_be);
+
+	/*
+	 * add_len is the size of the full key list on the device, which is
+	 * not limited by the allocation length we sent, so it can be larger
+	 * than the space in response_buf.
+	 */
+	if (add_len > SCSI_PR_BUF_SIZE) {
+		log_warn("WARNING: Too many registered keys %u (limit %d) on %s.",
+			 add_len / 8, SCSI_PR_BUF_SIZE / 8, devname);
+		add_len = SCSI_PR_BUF_SIZE;
+	}
+
 	num_keys = add_len / 8;
 
 	log_debug("_dev_find_key_scsi %s num %d pr_gen %u.", devname, num_keys, pr_gen);
