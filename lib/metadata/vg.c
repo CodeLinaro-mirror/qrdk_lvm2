@@ -498,6 +498,11 @@ int vg_set_extent_size(struct volume_group *vg, uint32_t new_extent_size)
 					     new_extent_size))
 				return_0;
 
+			if (!_recalc_extents(&seg->reshape_len, lv->name,
+					     " reshape length", old_extent_size,
+					     new_extent_size))
+				return_0;
+
 			if (!_recalc_extents(&seg->area_len, lv->name,
 					     " area length", old_extent_size,
 					     new_extent_size))
