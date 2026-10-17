@@ -2722,6 +2722,9 @@ void dm_task_update_nodes(void)
 static int _dm_task_node_ops(struct dm_task *dmt, struct dm_ioctl *dmi)
 {
 	const char *dev_name = DEV_NAME(dmt);
+	dm_string_mangling_t mangling_mode = dm_get_name_mangling_mode();
+	char mangled_name[DM_NAME_LEN];
+	int r = 0;
 	int check_udev = dmt->cookie_set &&
 			 !(dmt->event_nr >> DM_UDEV_FLAGS_SHIFT &
 			   DM_UDEV_DISABLE_DM_RULES_FLAG);
@@ -2760,11 +2763,25 @@ static int _dm_task_node_ops(struct dm_task *dmt, struct dm_ioctl *dmi)
 		break;
 
 	case DM_DEVICE_MKNODES:
-		if (dmi->flags & DM_EXISTS_FLAG)
-			add_dev_node(dmi->name, MAJOR(dmi->dev),
+		if (dmi->flags & DM_EXISTS_FLAG) {
+			/*
+			 * dmi->name has already been unmangled by _dm_ioctl_post().
+			 * The node must be named after the mangled name as used
+			 * by the kernel (and udev), never after its decoded form
+			 * which could contain '/' and be taken as a path.
+			 */
+			if (mangling_mode != DM_STRING_MANGLING_NONE &&
+			    (r = mangle_string(dmi->name, "name", strlen(dmi->name),
+					       mangled_name, sizeof(mangled_name),
+					       mangling_mode)) < 0) {
+				log_error("Failed to mangle device name \"%s\".",
+					  dmi->name);
+				return 0;
+			}
+			add_dev_node(r ? mangled_name : dmi->name, MAJOR(dmi->dev),
 				     MINOR(dmi->dev), dmt->uid,
 				     dmt->gid, dmt->mode, 0, rely_on_udev);
-		else if (dev_name)
+		} else if (dev_name)
 			rm_dev_node(dev_name, 0, rely_on_udev);
 		break;
 
