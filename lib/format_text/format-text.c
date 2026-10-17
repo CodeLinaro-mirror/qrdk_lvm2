@@ -603,7 +603,6 @@ static int _vg_write_raw(struct format_instance *fid, struct volume_group *vg,
 	struct raw_locn *rlocn_old;
 	struct raw_locn *rlocn_new;
 	struct mda_header *mdah;
-	struct pv_list *pvl;
 	uint64_t mda_start = mdac->area.start;
 	uint64_t max_size;
 	uint64_t old_start = 0, old_last = 0, old_size = 0, old_wrap = 0;
@@ -618,7 +617,6 @@ static int _vg_write_raw(struct format_instance *fid, struct volume_group *vg,
 	char *write_buf = NULL;
 	const char *devname = dev_name(mdac->area.dev);
 	bool overlap;
-	int found = 0;
 	int r = 0;
 
 	/*
@@ -643,13 +641,7 @@ static int _vg_write_raw(struct format_instance *fid, struct volume_group *vg,
 	 */
 
 	/* Ignore any mda on a PV outside the VG. vgsplit relies on this */
-	dm_list_iterate_items(pvl, &vg->pvs) {
-		if (pvl->pv->dev == mdac->area.dev) {
-			found = 1;
-			break;
-		}
-	}
-	if (!found)
+	if (!_mda_in_vg_raw(fid, vg, mda))
 		return 1;
 
 	if (!(mdah = raw_read_mda_header(fid->fmt, &mdac->area, mda_is_primary(mda), mda->ignore_bad_fields, &bad_fields)))

@@ -3042,6 +3042,20 @@ int vg_write(struct volume_group *vg)
 		}
 
 		/*
+		 * _vg_write_raw() returns success without writing anything for
+		 * an mda on a device that is not a PV in the VG, so skip those
+		 * here rather than count them as writes.  Only device-backed
+		 * mdas provide mda_in_vg; a file-backed mda has no device to
+		 * check.
+		 */
+		if (mda->ops->mda_in_vg &&
+		    !mda->ops->mda_in_vg(vg->fid, vg, mda)) {
+			log_debug_metadata("vg_write %s skip mda on dev %s outside the VG",
+					   vg->name, dev_name(mda_dev));
+			continue;
+		}
+
+		/*
 		 * When the scan and vg_read find old metadata in an mda, they
 		 * leave the info struct in lvmcache, and leave the mda in
 		 * info->mdas.  That means we use the mda here to write new
@@ -3076,6 +3090,11 @@ int vg_write(struct volume_group *vg)
 			++ wrote;
 	}
 
+	/*
+	 * An mda on a device outside the VG was skipped above, so a write was
+	 * attempted for every mda counted in "wrote": when it is zero there is
+	 * no precommitted VG and nothing to commit.
+	 */
 	if (revert || !wrote) {
 		log_error("Failed to write VG %s.", vg->name);
 		dm_list_uniterate(mdah, &vg->fid->metadata_areas_in_use, &mda->list) {
@@ -4638,6 +4657,27 @@ out:
 	return ret;
 }
 
+/*
+ * lvmcache_update_vg identifies mdas that were read but that are not
+ * actually part of the VG.  Remove those outdated mdas from one of the
+ * fid's mda lists.
+ */
+static void _drop_outdated_mdas(struct cmd_context *cmd, struct volume_group *vg,
+				struct dm_list *mdas)
+{
+	struct metadata_area *mda, *mda2;
+	struct device *mda_dev;
+
+	dm_list_iterate_items_safe(mda, mda2, mdas) {
+		mda_dev = mda_get_device(mda);
+		if (lvmcache_is_outdated_dev(cmd, vg->name, (const char *)&vg->id, mda_dev)) {
+			log_debug_metadata("vg_read %s ignore mda for outdated dev %s",
+					   vg->name, dev_name(mda_dev));
+			dm_list_del(&mda->list);
+		}
+	}
+}
+
 static struct volume_group *_vg_read(struct cmd_context *cmd,
 				     const char *vgname,
 				     const char *vgid,
@@ -4901,15 +4941,12 @@ static struct volume_group *_vg_read(struct cmd_context *cmd,
 	 * lvmcache_update_vg identified outdated mdas that we read above that
 	 * are not actually part of the VG.  Remove those outdated mdas from
 	 * the fid's list of mdas.
+	 *
+	 * Ignored mdas were not read above, but vg_write can begin using them
+	 * (see _vg_adjust_ignored_mdas), so remove outdated ones there too.
 	 */
-	dm_list_iterate_items_safe(mda, mda2, &fid->metadata_areas_in_use) {
-		mda_dev = mda_get_device(mda);
-		if (lvmcache_is_outdated_dev(cmd, vg_ret->name, (const char *)&vg_ret->id, mda_dev)) {
-			log_debug_metadata("vg_read %s ignore mda for outdated dev %s",
-					   vg_ret->name, dev_name(mda_dev));
-			dm_list_del(&mda->list);
-		}
-	}
+	_drop_outdated_mdas(cmd, vg_ret, &fid->metadata_areas_in_use);
+	_drop_outdated_mdas(cmd, vg_ret, &fid->metadata_areas_ignored);
 
 out:
 	return vg_ret;
