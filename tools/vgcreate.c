@@ -60,8 +60,6 @@ int vgcreate(struct cmd_context *cmd, int argc, char **argv)
 
 	if (!lockf_global(cmd, "ex"))
 		return_ECMD_FAILED;
-	if (!lockd_global_create(cmd, "ex", vp_new.lock_type))
-		return_ECMD_FAILED;
 
 	clear_hint_file(cmd);
 
@@ -204,7 +202,7 @@ int vgcreate(struct cmd_context *cmd, int argc, char **argv)
 			goto out;
 		}
 
-		if (!lock_global(cmd, "un"))
+		if (!lockf_global(cmd, "un"))
 			stack;
 
 		if (cmd->lockopt & LOCKOPT_NOWAIT) {
