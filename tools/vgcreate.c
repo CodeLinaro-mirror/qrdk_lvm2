@@ -184,7 +184,7 @@ int vgcreate(struct cmd_context *cmd, int argc, char **argv)
 	 */
 	if (vg_is_shared(vg)) {
 		if (pp.setpersist_flags &&
-		    !persist_vgcreate_update(cmd, vg, pp.setpersist_flags)) {
+		    !persist_vgcreate_update(cmd, vg, pp.setpersist_flags, pp.start_pr)) {
 			log_error("Failed to start PR");
 			goto out;
 		}
