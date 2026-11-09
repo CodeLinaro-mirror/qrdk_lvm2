@@ -36,6 +36,103 @@ const char *command_name(struct cmd_context *cmd)
 	return cmd->command->name;
 }
 
+static struct device_arg *_device_arg_find_name(struct dm_list *devs, const char *name)
+{
+	struct device_arg *da;
+
+	dm_list_iterate_items(da, devs) {
+		if (!strcmp(da->name, name))
+			return da;
+	}
+
+	return NULL;
+}
+
+static struct device_arg *_device_arg_find_dev(struct dm_list *devs, struct device *dev)
+{
+	struct device_arg *da;
+
+	dm_list_iterate_items(da, devs) {
+		if (da->dev == dev)
+			return da;
+	}
+
+	return NULL;
+}
+
+/*
+ * Create a device_arg for each device named in argv.
+ *
+ * If "available" is not set, all args must resolve to a device.  If it is set,
+ * an arg that does not resolve is reported, and is not an error for this
+ * function; its device_arg has no dev and is marked failed.
+ *
+ * If "unique" is set, the same name given twice is an error.  Otherwise, an
+ * arg for a dev that is already in the list is ignored.
+ */
+static int _dev_args_list_create(struct cmd_context *cmd, int argc, char **argv,
+				 struct dm_list *devs, int available, int unique)
+{
+	struct device_arg *da;
+	struct device *dev;
+	char *name;
+	unsigned i;
+
+	dm_list_init(devs);
+
+	for (i = 0; i < argc; i++) {
+		if (!(name = dm_pool_strdup(cmd->mem, argv[i])))
+			return_0;
+
+		dm_unescape_colons_and_at_signs(name, NULL, NULL);
+
+		if (unique && _device_arg_find_name(devs, name)) {
+			log_error("Duplicate device name found on input: %s.", name);
+			return 0;
+		}
+
+		if (!(dev = dev_cache_get_existing(cmd, name, NULL))) {
+			if (!available) {
+				log_error("Cannot use %s: %s", name, devname_error_reason(name));
+				return 0;
+			}
+			log_error("No device found for %s.", name);
+		} else if ((da = _device_arg_find_dev(devs, dev))) {
+			log_warn("Device %s is the same device as %s, using it once.", name, da->name);
+			continue;
+		}
+
+		if (!(da = dm_pool_zalloc(cmd->mem, sizeof(*da))))
+			return_0;
+
+		da->name = name;
+		da->dev = dev;
+		da->failed = !dev;
+		dm_list_init(&da->sigs);
+		dm_list_add(devs, &da->list);
+	}
+
+	return 1;
+}
+
+int dev_args_list_create(struct cmd_context *cmd, int argc, char **argv,
+			 struct dm_list *devs)
+{
+	return _dev_args_list_create(cmd, argc, argv, devs, 0, 0);
+}
+
+int dev_args_list_create_unique(struct cmd_context *cmd, int argc, char **argv,
+				struct dm_list *devs)
+{
+	return _dev_args_list_create(cmd, argc, argv, devs, 0, 1);
+}
+
+int dev_args_list_create_available(struct cmd_context *cmd, int argc, char **argv,
+				   struct dm_list *devs)
+{
+	return _dev_args_list_create(cmd, argc, argv, devs, 1, 1);
+}
+
 static void _sigchld_handler(int sig __attribute__((unused)))
 {
 	int saved_errno = errno;
@@ -5006,124 +5103,6 @@ int lvremove_single(struct cmd_context *cmd, struct logical_volume *lv,
 			stack;
 
 	return ECMD_PROCESSED;
-}
-
-int pvcreate_params_from_args(struct cmd_context *cmd, struct pvcreate_params *pp)
-{
-	pp->yes = arg_count(cmd, yes_ARG);
-	pp->force = (force_t) (int) arg_count(cmd, force_ARG);
-
-	if (arg_int_value(cmd, labelsector_ARG, 0) >= (int64_t)LABEL_SCAN_SECTORS) {
-		log_error("labelsector must be less than %llu.",
-			  LABEL_SCAN_SECTORS);
-		return 0;
-	}
-
-	pp->pva.label_sector = arg_int64_value(cmd, labelsector_ARG,
-					       DEFAULT_LABELSECTOR);
-
-	if (arg_is_set(cmd, metadataignore_ARG))
-		pp->pva.metadataignore = arg_int_value(cmd, metadataignore_ARG,
-						   DEFAULT_PVMETADATAIGNORE);
-	else
-		pp->pva.metadataignore = find_config_tree_bool(cmd, metadata_pvmetadataignore_CFG, NULL);
-
-	if (arg_is_set(cmd, pvmetadatacopies_ARG) &&
-	    !arg_int_value(cmd, pvmetadatacopies_ARG, -1) &&
-	    pp->pva.metadataignore) {
-		log_error("metadataignore only applies to metadatacopies > 0.");
-		return 0;
-	}
-
-	pp->zero = arg_int_value(cmd, zero_ARG, 1);
-
-	if (arg_sign_value(cmd, dataalignment_ARG, SIGN_NONE) == SIGN_MINUS) {
-		log_error("Physical volume data alignment may not be negative.");
-		return 0;
-	}
-	pp->pva.data_alignment = arg_uint64_value(cmd, dataalignment_ARG, UINT64_C(0));
-
-	if (pp->pva.data_alignment > UINT32_MAX) {
-		log_error("Physical volume data alignment is too big.");
-		return 0;
-	}
-
-	if (arg_sign_value(cmd, dataalignmentoffset_ARG, SIGN_NONE) == SIGN_MINUS) {
-		log_error("Physical volume data alignment offset may not be negative.");
-		return 0;
-	}
-	pp->pva.data_alignment_offset = arg_uint64_value(cmd, dataalignmentoffset_ARG, UINT64_C(0));
-
-	if (pp->pva.data_alignment_offset > UINT32_MAX) {
-		log_error("Physical volume data alignment offset is too big.");
-		return 0;
-	}
-
-	if ((pp->pva.data_alignment + pp->pva.data_alignment_offset) &&
-	    (pp->pva.pe_start != PV_PE_START_CALC)) {
-		if ((pp->pva.data_alignment ? pp->pva.pe_start % pp->pva.data_alignment : pp->pva.pe_start) != pp->pva.data_alignment_offset) {
-			log_warn("WARNING: Ignoring data alignment %s"
-				 " incompatible with restored pe_start value %s.",
-				 display_size(cmd, pp->pva.data_alignment + pp->pva.data_alignment_offset),
-				 display_size(cmd, pp->pva.pe_start));
-			pp->pva.data_alignment = 0;
-			pp->pva.data_alignment_offset = 0;
-		}
-	}
-
-	if (arg_sign_value(cmd, metadatasize_ARG, SIGN_NONE) == SIGN_MINUS) {
-		log_error("Metadata size may not be negative.");
-		return 0;
-	}
-
-	if (arg_sign_value(cmd, bootloaderareasize_ARG, SIGN_NONE) == SIGN_MINUS) {
-		log_error("Bootloader area size may not be negative.");
-		return 0;
-	}
-
-	pp->pva.pvmetadatasize = arg_uint64_value(cmd, metadatasize_ARG, UINT64_C(0));
-	if (!pp->pva.pvmetadatasize) {
-		pp->pva.pvmetadatasize = find_config_tree_int(cmd, metadata_pvmetadatasize_CFG, NULL);
-		if (!pp->pva.pvmetadatasize)
-			pp->pva.pvmetadatasize = get_default_pvmetadatasize_sectors();
-	}
-
-	pp->pva.pvmetadatacopies = arg_int_value(cmd, pvmetadatacopies_ARG, -1);
-	if (pp->pva.pvmetadatacopies < 0)
-		pp->pva.pvmetadatacopies = find_config_tree_int(cmd, metadata_pvmetadatacopies_CFG, NULL);
-
-	pp->pva.ba_size = arg_uint64_value(cmd, bootloaderareasize_ARG, pp->pva.ba_size);
-
-	if (!strcmp(cmd->name, "vgcreate")) {
-		int shared_vg = arg_is_set(cmd, shared_ARG);
-		int setpersist_on;
-
-		if (arg_is_set(cmd, setpersist_ARG) &&
-		    !setpersist_arg_flags(arg_str_value(cmd, setpersist_ARG, NULL), &pp->setpersist_flags))
-			return_0;
-
-		setpersist_on = (pp->setpersist_flags & (SETPR_Y | SETPR_REQUIRE | SETPR_AUTOSTART)) ? 1 : 0;
-
-		pp->start_pr = arg_is_set(cmd, persist_ARG); /* --persist start is the only permitted option */
-
-		if (!shared_vg && arg_is_set(cmd, locktype_ARG)) {
-			int lock_type_num = get_lock_type_from_string(arg_str_value(cmd, locktype_ARG, NULL));
-			if (lock_type_num == LOCK_TYPE_SANLOCK || lock_type_num == LOCK_TYPE_DLM)
-				shared_vg = 1;
-		}
-
-		if (!setpersist_on && shared_vg && pp->start_pr) {
-			log_error("A shared VG should include --setpersist y|require to use PR.");
-			return 0;
-		}
-
-		/* Automatic PR start for shared VGs because lockstart is automatic in vgcreate,
-		   and PR start happens before lockstart. */
-		if (setpersist_on && shared_vg)
-			pp->start_pr = 1;
-	}
-
-	return 1;
 }
 
 enum {

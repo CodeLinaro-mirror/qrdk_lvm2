@@ -3350,7 +3350,18 @@ static int _vg_read_orphan_pv(struct lvmcache_info *info, void *baton)
 	return 1;
 }
 
-/* Make orphan PVs look like a VG. */
+/*
+ * Make orphan PVs look like a VG.
+ *
+ * The orphan VG is a single shared struct (fmt->orphan_vg) that pv_create
+ * also attaches new PVs to.  This function rebuilds the orphan VG from
+ * lvmcache: every PV currently on it is dropped from the list and its fid
+ * is cleared, so references to those PV structs held elsewhere become
+ * stale.  A caller that has created PVs with pv_create must therefore not
+ * call this while it still uses those PVs, e.g. dev_args_pv_orphans_read
+ * (vgcreate/vgextend) must run before dev_args_pv_setup_and_zero creates
+ * the new PVs.
+ */
 struct volume_group *vg_read_orphans(struct cmd_context *cmd, const char *orphan_vgname)
 {
 	const struct format_type *fmt = cmd->fmt;

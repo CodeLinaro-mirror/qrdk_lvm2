@@ -638,6 +638,13 @@ struct pvcreate_params {
 	char *vg_name;
 
 	/*
+	 * setpersist_flags came from persistent_reservations=full
+	 * rather than an explicit --setpersist option; vgcreate applies
+	 * it only when all devs support PR.
+	 */
+	int setpersist_default;
+
+	/*
 	 * From recovery-specific command line args.
 	 */
 	const char *restorefile; /* NULL if no --restorefile option */
@@ -665,6 +672,7 @@ struct pvcreate_params {
 	unsigned check_failed : 1;
 	unsigned check_consistent_block_size : 1;
 	unsigned start_pr : 1;
+	unsigned setpersist_from_full:1; /* persistent_reservations=full implied --setpersist y */
 };
 
 struct lvresize_params {
