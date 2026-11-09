@@ -114,6 +114,10 @@ void lvmlockd_disconnect(void);
 int lockd_get_scan_global_mode(int *global_mode, const char **global_type);
 int lockd_get_bootstrap_global_mode(struct cmd_context *cmd, const char *lock_type,
 				    int *global_mode);
+int lockd_global_device_lock(struct cmd_context *cmd, struct dm_list *devs,
+			     int bootstrap, enum global_devs_held *held);
+int lockd_global_device_unlock(struct cmd_context *cmd, struct dm_list *devs,
+			       enum global_devs_held held);
 
 
 /* vgcreate/vgremove use init/free */
@@ -246,6 +250,19 @@ static inline int lockd_get_bootstrap_global_mode(struct cmd_context *cmd, const
 						  int *global_mode)
 {
 	*global_mode = LOCKD_GLOBAL_MODE_0;
+	return 1;
+}
+
+static inline int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
+					   int bootstrap, enum global_devs_held *held)
+{
+	*held = GLOBAL_DEVS_NONE;
+	return 1;
+}
+
+static inline int lockd_global_devices_unlock(struct cmd_context *cmd, struct dm_list *devs,
+					     enum global_devs_held held)
+{
 	return 1;
 }
 
