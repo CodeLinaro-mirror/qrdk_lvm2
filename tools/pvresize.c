@@ -42,7 +42,7 @@ static int _pvresize_single(struct cmd_context *cmd,
 	 * Convert sh to ex.  (sh was taken by process_each)
 	 */
 	if (is_orphan(pv)) {
-		if (!lock_global_convert(cmd, "ex"))
+		if (!lockf_global(cmd, "ex"))
 			return_ECMD_FAILED;
 	}
 

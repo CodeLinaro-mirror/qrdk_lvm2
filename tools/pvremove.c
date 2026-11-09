@@ -35,7 +35,7 @@ int pvremove(struct cmd_context *cmd, int argc, char **argv)
 	pp.pv_names = argv;
 
 	/* Needed to change the set of orphan PVs. */
-	if (!lock_global(cmd, "ex")) {
+	if (!lockf_global(cmd, "ex")) {
 		/* Let pvremove -ff skip locks */
 		if (pp.force == DONT_PROMPT_OVERRIDE)
 			log_warn("WARNING: Skipping global lock for force.");

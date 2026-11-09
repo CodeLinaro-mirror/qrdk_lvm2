@@ -137,7 +137,7 @@ int pvcreate(struct cmd_context *cmd, int argc, char **argv)
 	pp.pv_names = argv;
 
 	/* Needed to change the set of orphan PVs. */
-	if (!lock_global(cmd, "ex"))
+	if (!lockf_global(cmd, "ex"))
 		return_ECMD_FAILED;
 
 	clear_hint_file(cmd);

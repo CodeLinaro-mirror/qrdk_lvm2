@@ -118,7 +118,7 @@ static int _pvchange_single(struct cmd_context *cmd, struct volume_group *vg,
 	 * Convert sh to ex.
 	 */
 	if (is_orphan(pv)) {
-		if (!lock_global_convert(cmd, "ex"))
+		if (!lockf_global(cmd, "ex"))
 			return_ECMD_FAILED;
 	}
 
@@ -273,7 +273,7 @@ int pvchange(struct cmd_context *cmd, int argc, char **argv)
 	 * (Eventually, perhaps always do lock_global(ex) here to simplify.)
 	 */
 	if (arg_is_set(cmd, uuid_ARG)) {
-		if (!lock_global(cmd, "ex")) {
+		if (!lockf_global(cmd, "ex")) {
 			ret = ECMD_FAILED;
 			goto out;
 		}
