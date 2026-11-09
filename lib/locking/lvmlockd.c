@@ -1979,7 +1979,6 @@ static void _lockd_vg_global_info(struct volume_group *vg, int *global_mode, con
 
 	if (_lockd_vg_has_global_lock_tag(vg))
 		*global_vgname = vg->name;
-
 }
 
 int lockd_start_vg(struct cmd_context *cmd, struct volume_group *vg, int *exists)
@@ -5124,10 +5123,30 @@ void lockd_lockopt_get_flags(const char *str, uint32_t *flags, int *retries, int
 }
 
 /*
- * Change the lock_args (and global mode settings) of a sanlock VG while
- * no other host is using it.  For setlockargs, set_args holds the new
+ * Supports 'vgchange --setlockargs' and 'vgchange --locksettings'.
+ *
+ * . setlockargs is focused only on changes that are reflected in the
+ *   lock_args string
+ * . locksettings is for other changes related to the locking operations
+ *   that are not specifically reflected in the lock_args (currently
+ *   global mode and global lock.)
+ *
+ * The two commands use distinct lvmlockd requests: setlockargs sends
+ * setlockargs_vg_before/final and locksettings sends
+ * setglobalmode_vg_before/final (lvmlockd dispatches on the request
+ * name, not on the presence of a global mode.)
+ *
+ * Change the lock_args, and lock settings (e.g. global mode) of a sanlock VG
+ * while no other host is using it.  For --setlockargs, set_args holds the new
  * user flags.  For --locksettings, global_mode is 1 or 2 and set_args is
  * NULL; lvmlockd keeps the existing lock_args flags.
+ *
+ * opts tells lvmlockd how to change the global lock leases of the VG:
+ * . "enable": enable the GLLK lease
+ * . "disable": disable the GLLK lease
+ * . "none": leave the leases as they are
+ * (the GLLK is always left disabled in global mode 2.)
+ *
  * global_mode 2: the GLLK of the VG is disabled (old lvm versions then find
  * no global lock to acquire.)
  * global_mode 1: global_lock_owner tells lvmlockd to enable the GLLK of the
@@ -5135,23 +5154,20 @@ void lockd_lockopt_get_flags(const char *str, uint32_t *flags, int *retries, int
  * of the VG is enabled afterward.
  */
 
-static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *vg,
-				  const char *set_args, int global_mode, int global_lock_owner,
-				  int *gl_enabled, uint64_t *our_key_held)
+static int _lockd_set_general(struct cmd_context *cmd, struct volume_group *vg,
+		      const char *set_args, int global_mode, const char *opts,
+		      int *gl_enabled, uint64_t *our_key_held)
 {
 	daemon_reply reply;
 	const char *reply_str;
 	const char *vg_lock_args = NULL;
-	const char *opts = "none";
+	const char *setcmd = set_args ? "setlockargs" : "locksettings";
+	const char *req_before = set_args ? "setlockargs_vg_before" : "setglobalmode_vg_before";
+	const char *req_final = set_args ? "setlockargs_vg_final" : "setglobalmode_vg_final";
 	uint32_t result_flags;
 	int result;
 	int ret;
 	int reply_valid = 0;
-
-	if (global_mode == LOCKD_GLOBAL_MODE_2)
-		opts = "disable";
-	else if (global_mode == LOCKD_GLOBAL_MODE_1 && global_lock_owner)
-		opts = "enable";
 
 	/*
 	 * Check if other PR keys are registered, which would
@@ -5196,9 +5212,9 @@ static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *
 	 * the lockspace.
 	 */
 
-	log_debug("lockd setlockargs_vg_before %s", vg->name);
+	log_debug("lockd %s %s send %s", setcmd, vg->name, req_before);
 
-	reply = _lockd_send("setlockargs_vg_before",
+	reply = _lockd_send(req_before,
 				"pid = " FMTd64, (int64_t) getpid(),
 				"vg_name = %s", vg->name,
 				"vg_lock_type = %s", vg->lock_type,
@@ -5209,7 +5225,7 @@ static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *
 				NULL);
 	reply_valid = 1;
 
-	if (!_lockd_result(cmd, "setlockargs_vg_before", reply, &result, &result_flags, NULL, NULL)) {
+	if (!_lockd_result(cmd, req_before, reply, &result, &result_flags, NULL, NULL)) {
 		ret = 0;
 		goto out;
 	}
@@ -5251,6 +5267,7 @@ static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *
 	 * start of PR/locking using the new lockargs.
 	 */
 	if (vg->pr & (VG_PR_REQUIRE | VG_PR_AUTOSTART)) {
+		log_debug("lockd %s %s persist_upgrade_ex", setcmd, vg->name);
 		if (!persist_upgrade_ex(cmd, vg, our_key_held)) {
 			log_error("Failed to upgrade to exclusive PR.");
 			log_error("Restart PR and locking to retry setlockargs.");
@@ -5268,9 +5285,9 @@ static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *
 	 */
 
  retry_final:
-	log_debug("lockd setlockargs_vg_final %s", vg->name);
+	log_debug("lockd %s %s send %s", setcmd, vg->name, req_final);
 
-	reply = _lockd_send("setlockargs_vg_final",
+	reply = _lockd_send(req_final,
 				"pid = " FMTd64, (int64_t) getpid(),
 				"vg_name = %s", vg->name,
 				"vg_lock_type = %s", vg->lock_type,
@@ -5281,7 +5298,7 @@ static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *
 				NULL);
 	reply_valid = 1;
 
-	if (!_lockd_result(cmd, "setlockargs_vg_final", reply, &result, &result_flags, NULL, NULL)) {
+	if (!_lockd_result(cmd, req_final, reply, &result, &result_flags, NULL, NULL)) {
 		ret = 0;
 		goto out;
 	}
@@ -5294,13 +5311,13 @@ static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *
 	}
 
 	if (result < 0) {
-		log_error("VG %s setlockargs failed: result %d", vg->name, result);
+		log_error("VG %s %s failed: result %d", vg->name, setcmd, result);
 		ret = 0;
 		goto out;
 	}
 
 	if (!(reply_str = daemon_reply_str(reply, "vg_lock_args", NULL))) {
-		log_error("VG %s setlockargs failed: result %d new lock_args not returned", vg->name, result);
+		log_error("VG %s %s failed: result %d new lock_args not returned", vg->name, setcmd, result);
 		ret = 0;
 		goto out;
 	}
@@ -5310,7 +5327,7 @@ static int _lockd_change_lockargs(struct cmd_context *cmd, struct volume_group *
 		goto out;
 	}
 
-	log_debug("lockd setlockargs_vg %s result %d new lock_args %s", vg->name, result, vg_lock_args);
+	log_debug("lockd %s %s result %d new lock_args %s", setcmd, vg->name, result, vg_lock_args);
 
 	vg->lock_args = vg_lock_args;
 
@@ -5324,6 +5341,8 @@ out:
 		daemon_reply_destroy(reply);
 	return ret;
 }
+
+/* vgchange --setlockargs */
 
 int lockd_setlockargs(struct cmd_context *cmd, struct volume_group *vg, const char *set_args, uint64_t *our_key_held)
 {
@@ -5354,6 +5373,91 @@ int lockd_setlockargs(struct cmd_context *cmd, struct volume_group *vg, const ch
 		return 0;
 	}
 
-	return _lockd_change_lockargs(cmd, vg, set_args, 0, 0, NULL, our_key_held);
+	return _lockd_set_general(cmd, vg, set_args, 0, "none", NULL, our_key_held);
 }
 
+/* vgchange --locksettings global_mode=1|2 */
+
+int lockd_set_global_mode(struct cmd_context *cmd, struct volume_group *vg, int global_mode, int global_lock_owner,
+			  int *gl_enabled, uint64_t *our_key_held)
+{
+	const char *opts = "none";
+
+	if (!_use_lvmlockd) {
+		log_error("lvmlockd is not in use.");
+		return 0;
+	}
+	if (!_lvmlockd_connected) {
+		log_error("lvmlockd is not connected.");
+		return 0;
+	}
+
+	if (!vg->lock_type || strcmp(vg->lock_type, "sanlock")) {
+		log_error("Global mode is only supported for lock type sanlock.");
+		return 0;
+	}
+
+	if (global_mode != LOCKD_GLOBAL_MODE_1 && global_mode != LOCKD_GLOBAL_MODE_2)
+		return_0;
+
+	if (global_mode == LOCKD_GLOBAL_MODE_2)
+		opts = "disable";
+	else if (global_lock_owner)
+		opts = "enable";
+
+	return _lockd_set_general(cmd, vg, NULL, global_mode, opts, gl_enabled, our_key_held);
+}
+
+/* vgchange --locksettings global_lock=enable|disable */
+
+int lockd_set_global_lock(struct cmd_context *cmd, struct volume_group *vg, int global_mode, int global_lock,
+			  int *gl_enabled, uint64_t *our_key_held)
+{
+	const char *opts = "none";
+
+	if (!_use_lvmlockd) {
+		log_error("lvmlockd is not in use.");
+		return 0;
+	}
+	if (!_lvmlockd_connected) {
+		log_error("lvmlockd is not connected.");
+		return 0;
+	}
+
+	if (!vg->lock_type || strcmp(vg->lock_type, "sanlock")) {
+		log_error("The global lock is only supported for lock type sanlock.");
+		return 0;
+	}
+
+	if (global_mode != LOCKD_GLOBAL_MODE_1 && global_mode != LOCKD_GLOBAL_MODE_2)
+		return_0;
+
+	if (global_lock != LOCKD_GLOBAL_LOCK_ENABLE && global_lock != LOCKD_GLOBAL_LOCK_DISABLE)
+		return_0;
+
+	/*
+	 * In global mode 1, enable/disable the GLLK lease of the VG.
+	 * In global mode 2, the GLLK is always disabled, and the GL2LK
+	 * lease needs no change (the lock tags written by the command
+	 * are what locates the GL2LK.)
+	 */
+	if (global_mode == LOCKD_GLOBAL_MODE_1)
+		opts = (global_lock == LOCKD_GLOBAL_LOCK_ENABLE) ? "enable" : "disable";
+
+	return _lockd_set_general(cmd, vg, NULL, global_mode, opts, gl_enabled, our_key_held);
+}
+
+/* Return the minor number of a lock_args version string, or -1 if invalid. */
+
+int lockd_lockargs_minor(const char *lock_args)
+{
+	unsigned int minor = 0;
+
+	if (!lock_args)
+		return -1;
+
+	if (_lockd_lockargs_get_version((char *)lock_args, NULL, &minor, NULL) < 0)
+		return -1;
+
+	return (int)minor;
+}
