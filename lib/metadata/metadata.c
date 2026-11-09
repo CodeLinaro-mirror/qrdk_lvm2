@@ -3402,9 +3402,9 @@ struct volume_group *vg_read_orphans(struct cmd_context *cmd, const char *orphan
 	 * 1. for reporting, in which case it doesn't matter if something
 	 *    changed between the label scan and printing the PVs here
 	 *
-	 * 2. pvcreate_each_device() for pvcreate//vgcreate/vgextend,
-	 *    which already does the label rescan after taking the
-	 *    orphan lock.
+	 * 2. dev_args_pv_orphans_read() for vgcreate/vgextend, which already
+	 *    did the label rescan (dev_args_label_scan_excl) after taking the global
+	 *    protection of the devs.
 	 */
 
 	while ((pvl = (struct pv_list *) dm_list_first(&head.list))) {
