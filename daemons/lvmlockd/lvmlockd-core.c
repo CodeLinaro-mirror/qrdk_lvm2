@@ -41,6 +41,123 @@
 #include "lvmlockd-internal.h"
 
 static int str_to_mode(const char *str);
+static const char *lm_str(int x);
+static int daemon_global_check(struct action *act);
+static void daemon_global_save(struct action *act, struct lockspace *ls);
+static void daemon_global_update_start(struct action *act);
+static void daemon_global_reset(void);
+
+/*
+ * The daemon global mode/type/name are read and written by the main,
+ * client, worker and lockspace threads.  They change only on rare
+ * transitions, but are read frequently (e.g. the client thread calls
+ * write_adopt_file after each lock acquisition when the adopt option
+ * is enabled), so all accesses are serialized by daemon_global_mutex.
+ * It is a leaf mutex: it must always be the innermost lock held, i.e.
+ * nothing else may be locked, and no code that locks anything else may
+ * run, while it is held.  The helpers below only copy memory.  Callers
+ * that hold another mutex (lockspaces_mutex, ls->mutex) may call them
+ * freely; callers must not hold daemon_global_mutex across code that
+ * takes other mutexes (e.g. lockspaces_empty), which is why the helpers
+ * are per-access and not held across check-then-act sequences.
+ */
+static pthread_mutex_t daemon_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+void daemon_global_get(int *mode, int *lm_type, char *ls_name)
+{
+	pthread_mutex_lock(&daemon_global_mutex);
+	if (mode)
+		*mode = daemon_global_mode;
+	if (lm_type)
+		*lm_type = daemon_global_type;
+	if (ls_name)
+		dm_strncpy(ls_name, daemon_global_name, MAX_NAME+1);
+	pthread_mutex_unlock(&daemon_global_mutex);
+}
+
+void daemon_global_set(int mode, int lm_type, const char *ls_name)
+{
+	pthread_mutex_lock(&daemon_global_mutex);
+	if (mode >= 0)
+		daemon_global_mode = mode;
+	if (lm_type >= 0)
+		daemon_global_type = lm_type;
+	if (ls_name)
+		dm_strncpy(daemon_global_name, ls_name, sizeof(daemon_global_name));
+	pthread_mutex_unlock(&daemon_global_mutex);
+}
+
+int daemon_global_get_type(void)
+{
+	int lm_type;
+
+	daemon_global_get(NULL, &lm_type, NULL);
+	return lm_type;
+}
+
+int daemon_global_set_type(int lm_type)
+{
+	int rv = 0;
+
+	if (lm_type != LD_LM_DLM && lm_type != LD_LM_SANLOCK && lm_type != LD_LM_IDM)
+		return -EINVAL;
+
+	pthread_mutex_lock(&daemon_global_mutex);
+
+	if (daemon_global_type != LD_LM_NONE) {
+		rv = (daemon_global_type == lm_type) ? 0 : -EINVAL;
+	} else {
+		daemon_global_type = lm_type;
+		if (lm_type == LD_LM_DLM || lm_type == LD_LM_IDM)
+			dm_strncpy(daemon_global_name, "lvm_global", sizeof(daemon_global_name));
+		log_debug("set daemon global type %s name %s", lm_str(daemon_global_type),
+			  daemon_global_name);
+	}
+
+	pthread_mutex_unlock(&daemon_global_mutex);
+
+	return rv;
+}
+
+void daemon_global_set_name(const char *ls_name)
+{
+	pthread_mutex_lock(&daemon_global_mutex);
+	dm_strncpy(daemon_global_name, ls_name, sizeof(daemon_global_name));
+	pthread_mutex_unlock(&daemon_global_mutex);
+}
+
+void daemon_global_clear_name(const char *ls_name)
+{
+	pthread_mutex_lock(&daemon_global_mutex);
+	if (!strcmp(daemon_global_name, ls_name))
+		memset(daemon_global_name, 0, sizeof(daemon_global_name));
+	pthread_mutex_unlock(&daemon_global_mutex);
+}
+
+int daemon_global_set_name_if_unset(const char *ls_name)
+{
+	int set = 0;
+
+	pthread_mutex_lock(&daemon_global_mutex);
+	if (!daemon_global_name[0]) {
+		dm_strncpy(daemon_global_name, ls_name, sizeof(daemon_global_name));
+		set = 1;
+	}
+	pthread_mutex_unlock(&daemon_global_mutex);
+
+	return set;
+}
+
+int daemon_global_name_is(const char *ls_name)
+{
+	int equal;
+
+	pthread_mutex_lock(&daemon_global_mutex);
+	equal = !strcmp(daemon_global_name, ls_name);
+	pthread_mutex_unlock(&daemon_global_mutex);
+
+	return equal;
+}
 
 /*
  * Basic operation of lvmlockd
@@ -998,6 +1115,10 @@ static const char *op_str(int x)
 		return "setlockargs_before";
 	case LD_OP_SETLOCKARGS_FINAL:
 		return "setlockargs_final";
+	case LD_OP_SETGLOBALMODE_BEFORE:
+		return "setglobalmode_before";
+	case LD_OP_SETGLOBALMODE_FINAL:
+		return "setglobalmode_final";
 	default:
 		return "op_unknown";
 	};
@@ -1055,7 +1176,7 @@ int last_string_from_args(char *args_in, char *last)
  */
 
 #define ADOPT_VERSION_MAJOR 1
-#define ADOPT_VERSION_MINOR 0
+#define ADOPT_VERSION_MINOR 1
 
 static void write_adopt_file(void)
 {
@@ -1064,6 +1185,8 @@ static void write_adopt_file(void)
 	struct lock *lk;
 	time_t t;
 	FILE *fp;
+	int gl_mode, gl_type;
+	char gl_name[MAX_NAME+1];
 
 	if (!(fp = fopen(adopt_file, "w")))
 		return;
@@ -1075,8 +1198,19 @@ static void write_adopt_file(void)
 		ADOPT_VERSION_MAJOR, ADOPT_VERSION_MINOR, getpid(), adopt_update_count, ctime(&t));
 
 	pthread_mutex_lock(&lockspaces_mutex);
+
+	/*
+	 * The global mode/type/name are needed to identify and adopt the
+	 * orphan gl lock after a restart (and to re-add the dlm global
+	 * lockspace.)
+	 */
+	daemon_global_get(&gl_mode, &gl_type, gl_name);
+
+	if (gl_mode != GM0 && gl_type != LD_LM_NONE && gl_name[0])
+		fprintf(fp, "GLOBAL: %d %s %s\n", gl_mode, lm_str(gl_type), gl_name);
+
 	list_for_each_entry(ls, &lockspaces, list) {
-		if (ls->lm_type == LD_LM_DLM && !strcmp(ls->name, gl_lsname_dlm))
+		if (ls->lm_type == LD_LM_DLM && !strcmp(ls->name, gl_name))
 			continue;
 		fprintf(fp, "VG: %38s %s %s %s\n",
 			ls->vg_uuid, ls->vg_name, lm_str(ls->lm_type), ls->vg_args);
@@ -1123,6 +1257,24 @@ static int read_adopt_file(struct list_head *vg_lockd)
 			if ((sscanf(adopt_line, "lvmlockd adopt_version %u.%u", &v_major, &v_minor) != 2) ||
 			    (v_major != ADOPT_VERSION_MAJOR))
 				goto fail;
+
+		} else if (!strncmp(adopt_line, "GLOBAL:", 7)) {
+			char gl_ls_name[MAX_NAME+1] = { 0 };
+			char gl_lm_str[16] = { 0 };
+			int gl_mode = 0;
+			int lm_type;
+
+			/* Restore global mode/type/name to identify the gl lock to adopt. */
+
+			if ((sscanf(adopt_line, "GLOBAL: %d %15s %64s", &gl_mode, gl_lm_str, gl_ls_name) != 3) ||
+			    (gl_mode != GM1 && gl_mode != GM2) ||
+			    ((lm_type = str_to_lm(gl_lm_str)) < 0)) {
+				log_error("Invalid global state in adopt file, gl lock not adopted: %s",
+					  adopt_line);
+				continue;
+			}
+
+			daemon_global_set(gl_mode, lm_type, gl_ls_name);
 
 		} else if (!strncmp(adopt_line, "VG:", 3)) {
 			if (!(ls = alloc_lockspace()))
@@ -2034,10 +2186,15 @@ static int res_able(struct lockspace *ls, struct resource *r,
 		return -EINVAL;
 	}
 
-	if (act->op == LD_OP_ENABLE && gl_lsname_sanlock[0]) {
-		log_error("disable global lock in %s before enable in %s",
-			  gl_lsname_sanlock, ls->name);
-		return -EINVAL;
+	if (act->op == LD_OP_ENABLE) {
+		char gl_name[MAX_NAME+1];
+
+		daemon_global_get(NULL, NULL, gl_name);
+		if (gl_name[0]) {
+			log_error("disable global lock in %s before enable in %s",
+				  gl_name, ls->name);
+			return -EINVAL;
+		}
 	}
 
 	if ((act->op == LD_OP_DISABLE) && (act->flags & LD_AF_EX_DISABLE)) {
@@ -2746,7 +2903,10 @@ static struct resource *find_resource_act(struct lockspace *ls,
 	r->mode = LD_LK_UN;
 
 	if (r->type == LD_RT_GL) {
-		dm_strncpy(r->name, R_NAME_GL, sizeof(r->name));
+		if (ls->lm_type == LD_LM_SANLOCK && act->global_mode == GM2)
+			dm_strncpy(r->name, R_NAME_GL2, sizeof(r->name));
+		else
+			dm_strncpy(r->name, R_NAME_GL, sizeof(r->name));
 		r->use_vb = 1;
 	} else if (r->type == LD_RT_VG) {
 		dm_strncpy(r->name, R_NAME_VG, sizeof(r->name));
@@ -2935,7 +3095,7 @@ static void *lockspace_thread_main(void *arg_in)
 	}
 	pthread_mutex_unlock(&ls->mutex);
 
-	if (ls->lm_type == LD_LM_DLM && !strcmp(gl_lsname_dlm, ls->name)) {
+	if (ls->lm_type == LD_LM_DLM && daemon_global_name_is(ls->name)) {
 		log_debug("dlm global lockspace adopt_ok");
 		adopt_ok = 1;
 	}
@@ -2964,9 +3124,13 @@ static void *lockspace_thread_main(void *arg_in)
 
 		log_debug("S %s lm_add_lockspace done %d", ls->name, error);
 
-		if (ls->sanlock_gl_enabled && gl_lsname_sanlock[0] &&
-		    strcmp(ls->name, gl_lsname_sanlock))
-			sanlock_gl_dup = 1;
+		if (ls->sanlock_gl_enabled) {
+			char gl_name[MAX_NAME+1];
+
+			daemon_global_get(NULL, NULL, gl_name);
+			if (gl_name[0] && strcmp(ls->name, gl_name))
+				sanlock_gl_dup = 1;
+		}
 
 		if (add_act) {
 			/* send final join result back to client */
@@ -3114,9 +3278,9 @@ static void *lockspace_thread_main(void *arg_in)
 				continue;
 			}
 
-			if (act->op == LD_OP_SETLOCKARGS_BEFORE && act->rt == LD_RT_VG) {
+			if ((act->op == LD_OP_SETLOCKARGS_BEFORE || act->op == LD_OP_SETGLOBALMODE_BEFORE) && act->rt == LD_RT_VG) {
 				/* check if sanlock version supports the new args */
-				if (!lm_setlockargs_supported_sanlock(ls, act)) {
+				if (act->op == LD_OP_SETLOCKARGS_BEFORE && !lm_setlockargs_supported_sanlock(ls, act)) {
 					list_del(&act->list);
 					act->result = -EPROTONOSUPPORT;
 					add_client_result(act);
@@ -3142,7 +3306,7 @@ static void *lockspace_thread_main(void *arg_in)
 					 * main loop allows vgremove to fail and be rerun
 					 * after the ls is stopped on other hosts.
 					 */
-					log_error("S %s setlockargs_before hosts %d", ls->name, rv);
+					log_error("S %s %s hosts %d", ls->name, op_str(act->op), rv);
 					list_del(&act->list);
 					act->result = (rv < 0) ? rv : -EBUSY;
 					if (hosts_unknown)
@@ -3154,7 +3318,7 @@ static void *lockspace_thread_main(void *arg_in)
 				/* return success, allow the change */
 				/* list_del act and add_client_result done after rem_lockspace */
 
-				/* the lockspace needs to be stopped for setlockargs_final */
+				/* the lockspace needs to be stopped for the final request */
 				ls->thread_work = 0;
 				ls->thread_stop = 1;
 				break;
@@ -3460,7 +3624,7 @@ out_act:
 			act->result = 0;
 		else if (act->op == LD_OP_RENAME_BEFORE)
 			act->result = 0;
-		else if (act->op == LD_OP_SETLOCKARGS_BEFORE)
+		else if (act->op == LD_OP_SETLOCKARGS_BEFORE || act->op == LD_OP_SETGLOBALMODE_BEFORE)
 			act->result = 0;
 		else
 			act->result = -ENOLS;
@@ -3497,10 +3661,9 @@ out_act:
 	ls->thread_done = 1;
 	pthread_mutex_unlock(&ls->mutex);
 
-	if (ls->lm_type == LD_LM_DLM && !strcmp(ls->name, gl_lsname_dlm))
-		global_dlm_lockspace_exists = 0;
-	if (ls->lm_type == LD_LM_IDM && !strcmp(ls->name, gl_lsname_idm))
-		global_idm_lockspace_exists = 0;
+	if ((ls->lm_type == LD_LM_DLM || ls->lm_type == LD_LM_IDM) &&
+	    daemon_global_name_is(ls->name))
+		global_lockspace_exists = 0;
 
 	list_for_each_entry(sr_old, &start_results, list) {
 		if (!strcmp(sr_old->vg_name, ls->vg_name)) {
@@ -3597,20 +3760,6 @@ static int vg_ls_name(const char *vg_name, char *ls_name)
 	}
 
 	return 0;
-}
-
-/* FIXME: add mutex for gl_lsname_ ? */
-
-static void gl_ls_name(char *ls_name)
-{
-	if (gl_use_dlm)
-		memcpy(ls_name, gl_lsname_dlm, MAX_NAME);
-	else if (gl_use_sanlock)
-		memcpy(ls_name, gl_lsname_sanlock, MAX_NAME);
-	else if (gl_use_idm)
-		memcpy(ls_name, gl_lsname_idm, MAX_NAME);
-	else
-		memset(ls_name, 0, MAX_NAME);
 }
 
 /*
@@ -3727,10 +3876,9 @@ static int add_lockspace_thread(const char *ls_name,
 	if (act)
 		list_add(&act->list, &ls->actions);
 
-	if (ls->lm_type == LD_LM_DLM && !strcmp(ls->name, gl_lsname_dlm))
-		global_dlm_lockspace_exists = 1;
-	if (ls->lm_type == LD_LM_IDM && !strcmp(ls->name, gl_lsname_idm))
-		global_idm_lockspace_exists = 1;
+	if ((ls->lm_type == LD_LM_DLM || ls->lm_type == LD_LM_IDM) &&
+	    daemon_global_name_is(ls->name))
+		global_lockspace_exists = 1;
 	list_add_tail(&ls->list, &lockspaces);
 	pthread_mutex_unlock(&lockspaces_mutex);
 
@@ -3758,7 +3906,7 @@ static int add_global_lockspace(char *ls_name, int lm_type,
 {
 	int rv;
 
-	if (global_dlm_lockspace_exists || global_idm_lockspace_exists)
+	if (global_lockspace_exists)
 		return 0;
 
 	/*
@@ -3772,7 +3920,7 @@ static int add_global_lockspace(char *ls_name, int lm_type,
 
 	/*
 	 * EAGAIN may be returned for a short period because
-	 * global_dlm_lockspace_exists is set to 0 before the
+	 * global_lockspace_exists is set to 0 before the
 	 * ls is removed from the lockspaces list by the
 	 * worker_thread.
 	 */
@@ -3826,29 +3974,9 @@ out:
 	return rv;
 }
 
-static int add_dlm_global_lockspace(struct action *act)
-{
-	return add_global_lockspace(gl_lsname_dlm, LD_LM_DLM, act);
-}
-
-static int rem_dlm_global_lockspace(void)
-{
-	return rem_global_lockspace(gl_lsname_dlm);
-}
-
-static int add_idm_global_lockspace(struct action *act)
-{
-	return add_global_lockspace(gl_lsname_idm, LD_LM_IDM, act);
-}
-
-static int rem_idm_global_lockspace(void)
-{
-	return rem_global_lockspace(gl_lsname_idm);
-}
-
 /*
- * When the first dlm lockspace is added for a vg, automatically add a separate
- * dlm lockspace for the global lock.
+ * When the first dlm or idm lockspace is added for a VG, automatically add a
+ * separate lockspace for the global lock.
  *
  * For sanlock, a separate lockspace is not used for the global lock, but the
  * gl lock lives in a vg lockspace, (although it's recommended to create a
@@ -3858,9 +3986,13 @@ static int rem_idm_global_lockspace(void)
 static int add_lockspace(struct action *act)
 {
 	char ls_name[MAX_NAME+1];
+	char gl_name[MAX_NAME+1];
+	int gl_type;
 	int rv;
 
 	memset(ls_name, 0, sizeof(ls_name));
+
+	daemon_global_get(NULL, &gl_type, gl_name);
 
 	/*
 	 * FIXME: I don't think this is used any more.
@@ -3868,11 +4000,11 @@ static int add_lockspace(struct action *act)
 	 * dlm lockspace using lvmlockctl?
 	 */
 	if (act->rt == LD_RT_GL) {
-		if (gl_use_dlm) {
-			rv = add_dlm_global_lockspace(act);
+		if (gl_type == LD_LM_DLM) {
+			rv = add_global_lockspace(gl_name, gl_type, act);
 			return rv;
-		} else if (gl_use_idm) {
-			rv = add_idm_global_lockspace(act);
+		} else if (gl_type == LD_LM_IDM) {
+			rv = add_global_lockspace(gl_name, gl_type, act);
 			return rv;
 		} else {
 			return -EINVAL;
@@ -3880,10 +4012,10 @@ static int add_lockspace(struct action *act)
 	}
 
 	if (act->rt == LD_RT_VG) {
-		if (gl_use_dlm)
-			add_dlm_global_lockspace(NULL);
-		else if (gl_use_idm)
-			add_idm_global_lockspace(NULL);
+		if (gl_type == LD_LM_DLM)
+			add_global_lockspace(gl_name, gl_type, NULL);
+		else if (gl_type == LD_LM_IDM)
+			add_global_lockspace(gl_name, gl_type, NULL);
 
 		vg_ls_name(act->vg_name, ls_name);
 
@@ -3923,7 +4055,7 @@ static int rem_lockspace(struct action *act)
 	memset(ls_name, 0, sizeof(ls_name));
 
 	if (act->rt == LD_RT_GL)
-		gl_ls_name(ls_name);
+		daemon_global_get(NULL, NULL, ls_name);
 	else
 		vg_ls_name(act->vg_name, ls_name);
 
@@ -3954,15 +4086,20 @@ static int rem_lockspace(struct action *act)
 	pthread_mutex_unlock(&lockspaces_mutex);
 
 	/*
-	 * For DLM and IDM locking scheme, the global lockspace was
-	 * automatically added when the first vg lockspace was added,
-	 * now reverse that by automatically removing the dlm global
-	 * lockspace when the last vg lockspace is removed.
+	 * For DLM and IDM locking, the global lockspace was automatically added when
+	 * the first VG lockspace was added.  Remove it when the last VG lockspace is
+	 * removed.
 	 */
-	if (rt == LD_RT_VG && gl_use_dlm)
-		rem_dlm_global_lockspace();
-	else if (rt == LD_RT_VG && gl_use_idm)
-		rem_idm_global_lockspace();
+	if (rt == LD_RT_VG) {
+		int gl_type = daemon_global_get_type();
+
+		if (gl_type == LD_LM_DLM || gl_type == LD_LM_IDM) {
+			char gl_name[MAX_NAME+1];
+
+			daemon_global_get(NULL, NULL, gl_name);
+			rem_global_lockspace(gl_name);
+		}
+	}
 
 	return 0;
 }
@@ -4162,15 +4299,15 @@ static int for_each_lockspace(int do_stop, int do_free, int do_force)
 				need_free++;
 			}
 		}
+
+		/*
+		 * The global mode, global lock name and type are only kept
+		 * while lockspaces exist.
+		 */
+		if (free_count && list_empty(&lockspaces))
+			daemon_global_reset();
 	}
 
-	if (list_empty(&lockspaces)) {
-		if (!gl_type_static) {
-			gl_use_dlm = 0;
-			gl_use_sanlock = 0;
-			gl_use_idm = 0;
-		}
-	}
 	pthread_mutex_unlock(&lockspaces_mutex);
 
 	if (stop_count || free_count || need_stop || need_free) {
@@ -4296,7 +4433,16 @@ static int work_setlockargs_vg_final(struct action *act)
 			log_debug("S %s work_setlockargs_vg_final ls not cleared, retry", ls_name);
 			return -EAGAIN;
 		}
-		rv = lm_setlockargs_vg_sanlock(ls_name, act->vg_name, act);
+
+		/*
+		 * setglobalmode changes the global mode of the VG (the GL
+		 * leases) and keeps the existing lock_args; setlockargs
+		 * changes the lock_args (the user flags.)
+		 */
+		if (act->op == LD_OP_SETGLOBALMODE_FINAL)
+			rv = lm_setglobalmode_vg_sanlock(ls_name, act->vg_name, act);
+		else
+			rv = lm_setlockargs_vg_sanlock(ls_name, act->vg_name, act);
 	}
 
 	return rv;
@@ -4317,7 +4463,7 @@ static void work_test_gl(void)
 			is_enabled = lm_gl_is_enabled(ls);
 			if (is_enabled) {
 				log_debug("S %s worker found gl_is_enabled", ls->name);
-				dm_strncpy(gl_lsname_sanlock, ls->name, sizeof(gl_lsname_sanlock));
+				daemon_global_set_name(ls->name);
 			}
 		}
 		pthread_mutex_unlock(&ls->mutex);
@@ -4579,11 +4725,13 @@ static void *worker_thread_main(void *arg_in)
 			int run_sanlock = lm_is_running_sanlock();
 			int run_dlm = lm_is_running_dlm();
 			int run_idm = lm_is_running_idm();
+			int gl_type;
 
 			if (daemon_test) {
-				run_sanlock = gl_use_sanlock;
-				run_dlm = gl_use_dlm;
-				run_idm = gl_use_idm;
+				gl_type = daemon_global_get_type();
+				run_sanlock = gl_type == LD_LM_SANLOCK;
+				run_dlm = gl_type == LD_LM_DLM;
+				run_idm = gl_type == LD_LM_IDM;
 			}
 
 			/*
@@ -4633,8 +4781,8 @@ static void *worker_thread_main(void *arg_in)
 			act->result = work_rename_vg(act);
 			add_client_result(act);
 
-		} else if ((act->op == LD_OP_SETLOCKARGS_FINAL) && (act->rt == LD_RT_VG)) {
-			log_debug("work setlockargs_vg_final %s", act->vg_name);
+		} else if (((act->op == LD_OP_SETLOCKARGS_FINAL) || (act->op == LD_OP_SETGLOBALMODE_FINAL)) && (act->rt == LD_RT_VG)) {
+			log_debug("work %s %s", op_str(act->op), act->vg_name);
 			act->result = work_setlockargs_vg_final(act);
 			add_client_result(act);
 
@@ -4916,14 +5064,11 @@ static int client_send_result(struct client *cl, struct action *act)
 			strcat(result_flags, "NO_LOCKSPACES,");
 		pthread_mutex_unlock(&lockspaces_mutex);
 
-		if (gl_use_sanlock) {
-			if (!gl_lsname_sanlock[0])
-				strcat(result_flags, "NO_GL_LS,");
-		} else if (gl_use_dlm) {
-			if (!gl_lsname_dlm[0])
-				strcat(result_flags, "NO_GL_LS,");
-		} else if (gl_use_idm) {
-			if (!gl_lsname_idm[0])
+		if (daemon_global_get_type() != LD_LM_NONE) {
+			char gl_name[MAX_NAME+1];
+
+			daemon_global_get(NULL, NULL, gl_name);
+			if (!gl_name[0])
 				strcat(result_flags, "NO_GL_LS,");
 		} else {
 			int found_lm = 0;
@@ -4954,9 +5099,13 @@ static int client_send_result(struct client *cl, struct action *act)
 	if (act->flags & LD_AF_HOSTS_UNKNOWN)
 		strcat(result_flags, "HOSTS_UNKNOWN,");
 
-	if (act->op == LD_OP_INIT || act->op == LD_OP_SETLOCKARGS_FINAL) {
+	if (act->flags & LD_AF_GL_ENABLED)
+		strcat(result_flags, "GL_ENABLED,");
+
+	if (act->op == LD_OP_INIT || act->op == LD_OP_SETLOCKARGS_FINAL || act->op == LD_OP_SETGLOBALMODE_FINAL) {
 		/*
-		 * init and setlockargs send lock_args back to the client.
+		 * init, setlockargs and setglobalmode send lock_args back
+		 * to the client.
 		 */
 		const char *vg_args = "none";
 		const char *lv_args = "none";
@@ -5174,8 +5323,26 @@ static int add_lock_action(struct action *act)
 {
 	struct lockspace *ls = NULL;
 	char ls_name[MAX_NAME+1];
+	char gl_name[MAX_NAME+1];
+	int gl_type;
 
 	memset(ls_name, 0, sizeof(ls_name));
+
+	if (act->rt == LD_RT_GL) {
+		int rv = daemon_global_check(act);
+		if (rv < 0)
+			return rv;
+	}
+
+	daemon_global_get(NULL, &gl_type, gl_name);
+
+	/*
+	 * GM2 uses the gl in a specific VG; the gl lockspace must be known
+	 * from the daemon's remembered name or named by this request.
+	 */
+	if (act->op == LD_OP_LOCK && act->rt == LD_RT_GL &&
+	    act->global_mode == GM2 && !gl_name[0] && !act->global_vgname[0])
+		return -ENOLS;
 
 	/*
 	 * Determine which lockspace this action is for, and set ls_name.
@@ -5183,10 +5350,11 @@ static int add_lock_action(struct action *act)
 
 	if (act->rt == LD_RT_GL) {
 		/* Global lock is requested */
-		if (gl_use_sanlock && (act->op == LD_OP_ENABLE || act->op == LD_OP_DISABLE)) {
+		if (gl_type == LD_LM_SANLOCK &&
+		    (act->op == LD_OP_ENABLE || act->op == LD_OP_DISABLE)) {
 			vg_ls_name(act->vg_name, ls_name);
 		} else {
-			if (!gl_use_dlm && !gl_use_sanlock && !gl_use_idm) {
+			if (gl_type == LD_LM_NONE) {
 				int run_sanlock = lm_is_running_sanlock();
 				int run_dlm = lm_is_running_dlm();
 				int run_idm = lm_is_running_idm();
@@ -5199,16 +5367,28 @@ static int add_lock_action(struct action *act)
 						  op_str(act->op), mode_str(act->mode));
 				} else {
 					if (run_dlm)
-						gl_use_dlm = 1;
+						daemon_global_set_type(LD_LM_DLM);
 					else if (run_sanlock)
-						gl_use_sanlock = 1;
+						daemon_global_set_type(LD_LM_SANLOCK);
 					else if (run_idm)
-						gl_use_idm = 1;
-					log_debug("global lock op %s mode %s: gl_use_sanlock %d gl_use_dlm %d gl_use_idm %d",
-						  op_str(act->op), mode_str(act->mode), gl_use_sanlock, gl_use_dlm, gl_use_idm);
+						daemon_global_set_type(LD_LM_IDM);
+					daemon_global_get(NULL, &gl_type, gl_name);
+					log_debug("global lock op %s mode %s: daemon global type %s",
+						  op_str(act->op), mode_str(act->mode), lm_str(gl_type));
 				}
 			}
-			gl_ls_name(ls_name);
+
+			/*
+			 * Route to the remembered GL lockspace.  A request that
+			 * names the VG holding the GL provides the lockspace when
+			 * the daemon does not know it yet (the name is saved only
+			 * once the request is queued, by daemon_global_save.)
+			 */
+			if (gl_name[0]) {
+				dm_strncpy(ls_name, gl_name, sizeof(ls_name));
+			} else if (act->global_vgname[0]) {
+				vg_ls_name(act->global_vgname, ls_name);
+			}
 		}
 	} else {
 		/* VG lock is requested */
@@ -5222,6 +5402,12 @@ static int add_lock_action(struct action *act)
 	if (!ls) {
 		pthread_mutex_unlock(&lockspaces_mutex);
 
+		/*
+		 * The global type/name may have changed while
+		 * lockspaces_mutex was held.
+		 */
+		daemon_global_get(NULL, &gl_type, gl_name);
+
 		if (act->op == LD_OP_UPDATE && act->rt == LD_RT_VG) {
 			log_debug("lockspace \"%s\" not found ignored for vg update", ls_name);
 			return -ENOLS;
@@ -5233,7 +5419,8 @@ static int add_lock_action(struct action *act)
 			log_debug("lockspace \"%s\" not found after search", ls_name);
 			return -ENOLS;
 
-		} else if (act->op == LD_OP_LOCK && act->rt == LD_RT_GL && gl_use_sanlock) {
+		} else if (act->op == LD_OP_LOCK && act->rt == LD_RT_GL &&
+			   gl_type == LD_LM_SANLOCK && act->global_mode == GM1) {
 			/*
 			 * The sanlock global lock may have been enabled in an existing VG,
 			 * so search existing VGs for an enabled global lock.
@@ -5243,7 +5430,8 @@ static int add_lock_action(struct action *act)
 			add_work_action(act);
 			return 0;
 
-		} else if (act->op == LD_OP_LOCK && act->rt == LD_RT_GL && act->mode != LD_LK_UN && gl_use_dlm) {
+		} else if (act->op == LD_OP_LOCK && act->rt == LD_RT_GL && act->mode != LD_LK_UN &&
+			   gl_type == LD_LM_DLM) {
 			/*
 			 * Automatically start the dlm global lockspace when
 			 * a command tries to acquire the global lock.
@@ -5251,10 +5439,11 @@ static int add_lock_action(struct action *act)
 			log_debug("lockspace \"%s\" not found for dlm gl, adding...", ls_name);
 			act->flags |= LD_AF_SEARCH_LS;
 			act->flags |= LD_AF_WAIT_STARTING;
-			add_dlm_global_lockspace(NULL);
+			add_global_lockspace(gl_name, gl_type, NULL);
 			goto retry;
 
-		} else if (act->op == LD_OP_LOCK && act->rt == LD_RT_GL && act->mode != LD_LK_UN && gl_use_idm) {
+		} else if (act->op == LD_OP_LOCK && act->rt == LD_RT_GL && act->mode != LD_LK_UN &&
+			   gl_type == LD_LM_IDM) {
 			/*
 			 * Automatically start the idm global lockspace when
 			 * a command tries to acquire the global lock.
@@ -5262,7 +5451,7 @@ static int add_lock_action(struct action *act)
 			log_debug("lockspace \"%s\" not found for idm gl, adding...", ls_name);
 			act->flags |= LD_AF_SEARCH_LS;
 			act->flags |= LD_AF_WAIT_STARTING;
-			add_idm_global_lockspace(NULL);
+			add_global_lockspace(gl_name, gl_type, NULL);
 			goto retry;
 
 		} else if (act->op == LD_OP_LOCK && act->mode == LD_LK_UN) {
@@ -5305,6 +5494,11 @@ static int add_lock_action(struct action *act)
 	ls->thread_work = 1;
 	pthread_cond_signal(&ls->cond);
 	pthread_mutex_unlock(&ls->mutex);
+
+	/* The GL request has succeeded this far, save global mode/name from it. */
+	if (act->rt == LD_RT_GL)
+		daemon_global_save(act, ls);
+
 	pthread_mutex_unlock(&lockspaces_mutex);
 
 	/* lockspace_thread_main / res_process take it from here */
@@ -5479,6 +5673,16 @@ static int str_to_op_rt(const char *req_name, int *op, int *rt)
 		*rt = LD_RT_VG;
 		return 0;
 	}
+	if (!strcmp(req_name, "setglobalmode_vg_before")) {
+		*op = LD_OP_SETGLOBALMODE_BEFORE;
+		*rt = LD_RT_VG;
+		return 0;
+	}
+	if (!strcmp(req_name, "setglobalmode_vg_final")) {
+		*op = LD_OP_SETGLOBALMODE_FINAL;
+		*rt = LD_RT_VG;
+		return 0;
+	}
 	if (!strcmp(req_name, "get_start_result")) {
 		*op = LD_OP_GET_START_RESULT;
 		*rt = LD_RT_VG;
@@ -5486,6 +5690,135 @@ static int str_to_op_rt(const char *req_name, int *op, int *rt)
 	}
 out:
 	return -1;
+}
+
+/*
+ * The global mode (GM) and the lockspace holding the global lock are not
+ * stored persistently.  Commands that need them know them from their label
+ * scan and include them in each global lock request (except unlock).  lvmlockd
+ * remembers the values last used (in a global lock request, or from the tags of
+ * a VG when its lockspace is started) only to detect a conflicting GM, and to
+ * identify the global lock to adopt after a restart.  The values are cleared
+ * when the last lockspace is gone.
+ */
+
+/* called with lockspaces_mutex held when the last lockspace was freed */
+
+static void daemon_global_reset(void)
+{
+	int mode, type;
+	char name[MAX_NAME+1];
+
+	daemon_global_get(&mode, &type, name);
+
+	if (mode == GM0 && type == LD_LM_NONE && !name[0])
+		return;
+
+	log_debug("reset global mode %d type %s name %s", mode, lm_str(type), name);
+
+	daemon_global_set(GM0, LD_LM_NONE, "");
+}
+
+/*
+ * A global lock request includes the GM and optionally the VG holding the
+ * global lock.  A request without a GM is invalid, except for unlock (which
+ * finds the resource that was locked) and enable/disable (which apply to a
+ * specific lockspace).  A request with a GM that conflicts with the GM in
+ * use while lockspaces exist is refused.
+ *
+ * This only validates the request; the global mode/name are saved by
+ * daemon_global_save() once the request is queued to the gl lockspace.
+ * Saving them here, before the lockspace is found, would leave a failed
+ * request's GM behind (e.g. -ENOLS when the gl lockspace does not exist),
+ * causing false -EGMMIX rejections for later requests with the correct GM.
+ */
+
+static int daemon_global_check(struct action *act)
+{
+	char ls_name[MAX_NAME+1] = { 0 };
+	int unlock = (act->op == LD_OP_LOCK && act->mode == LD_LK_UN);
+	int cur_mode;
+	int rv;
+
+	/* Unlock finds the resource that was locked, enable/disable use a specific lockspace. */
+	if (act->op != LD_OP_LOCK || unlock)
+		return 0;
+
+	if (act->global_mode != GM1 && act->global_mode != GM2) {
+		log_error("global lock request without a valid global mode %d", act->global_mode);
+		return -EINVAL;
+	}
+
+	if (act->global_vgname[0]) {
+		rv = vg_ls_name(act->global_vgname, ls_name);
+		if (rv < 0)
+			return rv;
+	}
+
+	/*
+	 * Copy the mode before calling lockspaces_empty(), which takes
+	 * lockspaces_mutex: daemon_global_mutex must not be held across it.
+	 */
+	daemon_global_get(&cur_mode, NULL, NULL);
+
+	if (cur_mode != GM0 && cur_mode != act->global_mode && !lockspaces_empty()) {
+		log_error("global lock request mode %d conflicts with global mode %d in use",
+			  act->global_mode, cur_mode);
+		return -EGMMIX;
+	}
+
+	return 0;
+}
+
+/*
+ * Save the global mode/name from a GL request that is being queued to the
+ * lockspace holding the GL.  The name is the lockspace the request was
+ * queued to, which is where the GL is used from.  (For dlm/idm this is
+ * the same "lvm_global" name that daemon_global_set_type saves.)
+ */
+
+static void daemon_global_save(struct action *act, struct lockspace *ls)
+{
+	int unlock = (act->op == LD_OP_LOCK && act->mode == LD_LK_UN);
+
+	/* Unlock finds the resource that was locked, enable/disable use a specific lockspace. */
+	if (act->op != LD_OP_LOCK || unlock)
+		return;
+
+	if (act->global_mode != GM1 && act->global_mode != GM2)
+		return;
+
+	daemon_global_set(act->global_mode, -1, ls->name);
+}
+
+/*
+ * A lockspace start includes the GM from the VG's tags, and the VG name if it
+ * holds the global lock.  This provides lvmlockd with the GM for later
+ * requests from commands that do not provide it.  It does not refuse the
+ * start if the GM conflicts, which is only an error for global lock requests.
+ */
+
+static void daemon_global_update_start(struct action *act)
+{
+	char ls_name[MAX_NAME+1] = { 0 };
+	int cur_mode;
+
+	if (act->global_mode != GM1 && act->global_mode != GM2)
+		return;
+
+	/* Copy mode before lockspaces_empty() which takes lockspaces_mutex. */
+	daemon_global_get(&cur_mode, NULL, NULL);
+
+	if (cur_mode != GM0 && cur_mode != act->global_mode && !lockspaces_empty()) {
+		log_warn("WARNING: VG %s global mode %d conflicts with global mode %d in use",
+			 act->vg_name, act->global_mode, cur_mode);
+		return;
+	}
+
+	daemon_global_set(act->global_mode, -1, NULL);
+
+	if (act->global_vgname[0] && vg_ls_name(act->global_vgname, ls_name) >= 0)
+		daemon_global_set_name(ls_name);
 }
 
 static int str_to_mode(const char *str)
@@ -6010,15 +6343,15 @@ static void client_recv_action(struct client *cl)
 	if (!cl->name[0] && cl_name)
 		strncpy(cl->name, cl_name, MAX_NAME);
 
-	if (!gl_use_dlm && !gl_use_sanlock && !gl_use_idm && (lm > 0)) {
+	if (daemon_global_get_type() == LD_LM_NONE && (lm > 0)) {
 		if (lm == LD_LM_DLM && lm_support_dlm())
-			gl_use_dlm = 1;
+			daemon_global_set_type(LD_LM_DLM);
 		else if (lm == LD_LM_SANLOCK && lm_support_sanlock())
-			gl_use_sanlock = 1;
+			daemon_global_set_type(LD_LM_SANLOCK);
 		else if (lm == LD_LM_IDM && lm_support_idm())
-			gl_use_idm = 1;
+			daemon_global_set_type(LD_LM_IDM);
 
-		log_debug("set gl_use_%s", lm_str(lm));
+		log_debug("set daemon global type %s", lm_str(lm));
 	}
 
 	if (!(act = alloc_action())) {
@@ -6081,6 +6414,12 @@ static void client_recv_action(struct client *cl)
 	val = daemon_request_int(req, "align_mb", 0);
 	if (val)
 		act->align_mb = val;
+
+	act->global_mode = daemon_request_int(req, "global_mode", -1);
+
+	str = daemon_request_str(req, "global_vgname", NULL);
+	if (str && strcmp(str, "none"))
+		dm_strncpy(act->global_vgname, str, sizeof(act->global_vgname));
 
 	act->lv_size_bytes = (uint64_t)dm_config_find_int64(req.cft->root, "lv_size_bytes", 0);
 
@@ -6160,6 +6499,7 @@ skip_pvs_path:
 
 	switch (act->op) {
 	case LD_OP_START:
+		daemon_global_update_start(act);
 		rv = add_lockspace(act);
 		break;
 	case LD_OP_STOP:
@@ -6180,6 +6520,7 @@ skip_pvs_path:
 	case LD_OP_RUNNING_LM:
 	case LD_OP_REFRESH_LV:
 	case LD_OP_SETLOCKARGS_FINAL:
+	case LD_OP_SETGLOBALMODE_FINAL:
 		add_work_action(act);
 		rv = 0;
 		break;
@@ -6195,6 +6536,7 @@ skip_pvs_path:
 	case LD_OP_DROP_VG:
 	case LD_OP_BUSY:
 	case LD_OP_SETLOCKARGS_BEFORE:
+	case LD_OP_SETGLOBALMODE_BEFORE:
 	case LD_OP_SET_REMOTE_LV_LOCK:
 		rv = add_lock_action(act);
 		break;
@@ -6589,6 +6931,7 @@ static void adopt_locks(void)
 	int count_start = 0, count_start_done = 0, count_start_fail = 0;
 	int count_adopt = 0, count_adopt_done = 0, count_adopt_fail = 0;
 	int found, rv;
+	int gl_mode, gl_lm_type;
 
 	INIT_LIST_HEAD(&adopt_results);
 
@@ -6650,17 +6993,15 @@ static void adopt_locks(void)
 	}
 
 	list_for_each_entry(ls, &ls_found, list) {
-		if (ls->lm_type == LD_LM_DLM)
-			gl_use_dlm = 1;
+		daemon_global_set_type(ls->lm_type);
 
 		log_debug("adopt %s lockspace %s vg %s",
 			  lm_str(ls->lm_type), ls->name, ls->vg_name);
 	}
 
-	if (!gl_use_dlm)
-		gl_use_sanlock = 1;
-
 	list_for_each_entry(ls, &vg_lockd, list) {
+		daemon_global_set_type(ls->lm_type);
+
 		log_debug("adopt vg %s lock_type %s lock_args %s",
 			  ls->vg_name, lm_str(ls->lm_type), ls->vg_args);
 
@@ -6695,7 +7036,7 @@ static void adopt_locks(void)
 	list_for_each_entry_safe(ls1, l1safe, &ls_found, list) {
 
 		/* The dlm global lockspace is special and doesn't match a VG. */
-		if ((ls1->lm_type == LD_LM_DLM) && !strcmp(ls1->name, gl_lsname_dlm)) {
+		if ((ls1->lm_type == LD_LM_DLM) && daemon_global_name_is(ls1->name)) {
 			list_del(&ls1->list);
 			free(ls1);
 			continue;
@@ -6768,7 +7109,9 @@ static void adopt_locks(void)
 	 * Create and queue start actions to add lockspaces.
 	 */
 
-	if (gl_use_dlm) {
+	if (daemon_global_get_type() == LD_LM_DLM) {
+		char gl_name[MAX_NAME+1];
+
 		if (!(act = alloc_action()))
 			goto fail;
 		log_debug("adopt add dlm global lockspace");
@@ -6777,7 +7120,8 @@ static void adopt_locks(void)
 		act->rt = LD_RT_GL;
 		act->lm_type = LD_LM_DLM;
 		act->client_id = INTERNAL_CLIENT_ID;
-		add_dlm_global_lockspace(act);
+		daemon_global_get(NULL, NULL, gl_name);
+		add_global_lockspace(gl_name, LD_LM_DLM, act);
 		count_start++;
 	}
 
@@ -6926,26 +7270,39 @@ static void adopt_locks(void)
 
 	/*
 	 * Adopt orphan GL lock.
+	 *
+	 * The global mode/type/name are restored from the adopt file by
+	 * read_adopt_file(), which identifies the gl lock to adopt (and the
+	 * dlm global lockspace to re-add above.)  Without them (an old adopt
+	 * file, or a bad GLOBAL line), there is no gl lock to adopt until a
+	 * lockspace start provides the global mode (e.g. vgchange --lockstart.)
 	 */
 
-	if (!(act = alloc_action()))
-		goto fail;
-	act->op = LD_OP_LOCK;
-	act->rt = LD_RT_GL;
-	act->mode = LD_LK_SH;
-	act->flags = LD_AF_ADOPT_ONLY;
-	act->client_id = INTERNAL_CLIENT_ID;
-	act->lm_type = (gl_use_sanlock ? LD_LM_SANLOCK : LD_LM_DLM);
+	daemon_global_get(&gl_mode, NULL, NULL);
 
-	log_debug("adopt lock for gl");
-
-	rv = add_lock_action(act);
-	if (rv < 0) {
-		log_error("adopt add_lock_action gl %s error %d", act->vg_name, rv);
-		count_adopt_fail++;
-		free_action(act);
+	if (gl_mode == GM0) {
+		log_debug("adopt lock for gl skipped: global mode is not known");
 	} else {
-		count_adopt++;
+		if (!(act = alloc_action()))
+			goto fail;
+		act->op = LD_OP_LOCK;
+		act->rt = LD_RT_GL;
+		act->mode = LD_LK_SH;
+		act->flags = LD_AF_ADOPT_ONLY;
+		act->client_id = INTERNAL_CLIENT_ID;
+		daemon_global_get(&act->global_mode, &gl_lm_type, NULL);
+		act->lm_type = gl_lm_type;
+
+		log_debug("adopt lock for gl");
+
+		rv = add_lock_action(act);
+		if (rv < 0) {
+			log_error("adopt add_lock_action gl %s error %d", act->vg_name, rv);
+			count_adopt_fail++;
+			free_action(act);
+		} else {
+			count_adopt++;
+		}
 	}
 
 	/*
@@ -7151,6 +7508,18 @@ static void adopt_locks(void)
 	(void) unlink(adopt_file);
 	write_adopt_file();
 	log_debug("adopt_locks done");
+
+	/*
+	 * The global mode saved in the adopt file was needed to adopt the gl
+	 * lock, and has now been written back to the adopt file.  Stop
+	 * remembering it: the global mode on disk may have changed while
+	 * lvmlockd was not running, and the first lockspace start or gl
+	 * request after this provides the current mode from the VG tags.  (A
+	 * stale remembered mode would cause false EGMMIX conflicts.)  The
+	 * global type and name are kept, since they identify the gl lockspace
+	 * for gl requests that provide their own mode.
+	 */
+	daemon_global_set(GM0, -1, NULL);
 	return;
 
 fail:
@@ -7164,6 +7533,7 @@ fail:
 	}
 
 	(void) unlink(adopt_file);
+	daemon_global_set(GM0, -1, NULL);
 	log_error("adopt_locks failed, reset host");
 	/* coverity[leaked_storage] vg_lockd cleaned up by list_for_each_entry_safe above */
 }
@@ -7625,9 +7995,6 @@ static int main_loop(daemon_state *ds_arg)
 		return rv;
 	}
 
-	dm_strncpy(gl_lsname_dlm, S_NAME_GL_DLM, sizeof(gl_lsname_dlm));
-	dm_strncpy(gl_lsname_idm, S_NAME_GL_IDM, sizeof(gl_lsname_idm));
-
 	INIT_LIST_HEAD(&lockspaces);
 	INIT_LIST_HEAD(&start_results);
 	pthread_mutex_init(&lockspaces_mutex, NULL);
@@ -7904,11 +8271,11 @@ int main(int argc, char *argv[])
 		case 'g':
 			lm = str_to_lm(optarg);
 			if (lm == LD_LM_DLM && lm_support_dlm())
-				gl_use_dlm = 1;
+				daemon_global_set_type(LD_LM_DLM);
 			else if (lm == LD_LM_SANLOCK && lm_support_sanlock())
-				gl_use_sanlock = 1;
+				daemon_global_set_type(LD_LM_SANLOCK);
 			else if (lm == LD_LM_IDM && lm_support_idm())
-				gl_use_idm = 1;
+				daemon_global_set_type(LD_LM_IDM);
 			else {
 				fprintf(stderr, "invalid gl-type option\n");
 				exit(EXIT_FAILURE);
