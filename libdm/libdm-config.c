@@ -55,9 +55,9 @@ struct parser {
 	int no_dup_node_check;	/* whether to disable dup node checking */
 	const char *key;        /* last obtained key */
 	unsigned ignored_creation_time;
-	unsigned section_indent;
 	unsigned depth;
-	const char *stop_after_section;
+	dm_config_section_filter_fn filter;
+	void *filter_arg;
 };
 
 struct config_output {
@@ -182,7 +182,8 @@ static struct dm_config_node *_config_reverse(struct dm_config_node *head)
 }
 
 static int _do_dm_config_parse(struct dm_config_tree *cft, const char *start, const char *end,
-			       int no_dup_node_check, const char *section)
+			       int no_dup_node_check,
+			       dm_config_section_filter_fn filter, void *filter_arg)
 {
 	/* Cut at the first NUL; we never write one, so this bounds hostile input. */
 	const char *nul = memchr(start, '\0', end - start);
@@ -194,7 +195,8 @@ static int _do_dm_config_parse(struct dm_config_tree *cft, const char *start, co
 		.fb = start,
 		.fe = nul ? nul : end,
 		.line = 1,
-		.stop_after_section = section,
+		.filter = filter,
+		.filter_arg = filter_arg,
 		.no_dup_node_check = no_dup_node_check
 	};
 
@@ -209,23 +211,85 @@ static int _do_dm_config_parse(struct dm_config_tree *cft, const char *start, co
 
 int dm_config_parse(struct dm_config_tree *cft, const char *start, const char *end)
 {
-	return _do_dm_config_parse(cft, start, end, 0, NULL);
+	return _do_dm_config_parse(cft, start, end, 0, NULL, NULL);
 }
 
 int dm_config_parse_without_dup_node_check(struct dm_config_tree *cft, const char *start, const char *end)
 {
-	return _do_dm_config_parse(cft, start, end, 1, NULL);
+	return _do_dm_config_parse(cft, start, end, 1, NULL, NULL);
 }
 
 /*
- * Stop parsing more sections after given section is parsed.
- * Only non-section config nodes are then still parsed.
- * It can be useful, when parsing i.e. lvm2 metadata and only physical_volumes config node is needed.
+ * Parse only the parts of the config that the filter selects.
+ *
+ * The filter is called each time the parser reaches a section (name { ... }),
+ * before any node is created for it.  'parent' is the enclosing node and
+ * contains the children parsed so far, so the filter can look at values that
+ * precede the section (e.g. dm_config_find_str(parent->child, "lock_type", ...)).
+ * The order of the parent's children is not defined until parsing is finished,
+ * so values must be looked up by key rather than walking the sibling list.
+ * 'depth' is 0 for a top-level section, 1 for its subsections, and so on,
+ * with each '/' in a section name nesting like a brace.  The filter must not
+ * keep 'name' beyond the call since it is only valid for the duration of
+ * the call.
+ *
+ * The filter returns DM_CONFIG_SECTION_PARSE to parse the section normally,
+ * DM_CONFIG_SECTION_SKIP to skip over it without creating any nodes, or
+ * DM_CONFIG_SECTION_STOP to skip it and the rest of the enclosing top-level
+ * section.  STOP is only honoured for a section written directly inside a
+ * top-level section; at any other position it acts as SKIP.  The end of the
+ * enclosing top-level section is found by scanning tokens forward and
+ * counting section braces, so everything from the stopped section through
+ * the end of that top-level section is skipped, and top-level sections
+ * after the enclosing one are parsed normally.  Values following the
+ * enclosing top-level section are still parsed.
+ *
+ * This function is automatically running without_dup_node_check.
+ */
+int dm_config_parse_filtered(struct dm_config_tree *cft, const char *start, const char *end,
+			     dm_config_section_filter_fn filter, void *arg)
+{
+	return _do_dm_config_parse(cft, start, end, 1, filter, arg);
+}
+
+struct only_section_arg {
+	const char *section;
+	int found;
+};
+
+static enum dm_config_section_action _only_section_filter(const struct dm_config_node *parent,
+							  const char *name, unsigned depth,
+							  void *arg)
+{
+	struct only_section_arg *b = arg;
+
+	if (depth != 1)
+		return DM_CONFIG_SECTION_PARSE;
+
+	if (b->found)
+		return DM_CONFIG_SECTION_STOP;
+
+	if (!strcmp(name, b->section))
+		b->found = 1;
+
+	return DM_CONFIG_SECTION_PARSE;
+}
+
+/*
+ * Parse the top-level section values and the named first-level subsection
+ * of it.  Once a first-level section following the named one is reached,
+ * the rest of the top-level section is skipped.  Values that follow the
+ * named subsection within the top-level section are still parsed, since
+ * only sections trigger the stop.  Text following the top-level section
+ * is parsed.  It can be useful, when parsing i.e. lvm2 metadata and only
+ * physical_volumes config node is needed.
  * This function is automatically running without_dup_node_check.
  */
 int dm_config_parse_only_section(struct dm_config_tree *cft, const char *start, const char *end, const char *section)
 {
-	return _do_dm_config_parse(cft, start, end, 1, section);
+	struct only_section_arg arg = { .section = section };
+
+	return _do_dm_config_parse(cft, start, end, 1, _only_section_filter, &arg);
 }
 
 struct dm_config_tree *dm_config_from_string(const char *config_settings)
@@ -627,13 +691,65 @@ static struct dm_config_node *_find_or_make_node(struct dm_pool *mem,
 	return NULL;
 }
 
+/*
+ * Skip over a section without creating nodes.  The current token is the
+ * opening brace; on return the current token is the one after the matching
+ * closing brace.
+ */
+static int _skip_section(struct parser *p)
+{
+	unsigned level = 0;
+
+	do {
+		if (p->t == TOK_SECTION_B)
+			level++;
+		else if (p->t == TOK_SECTION_E)
+			level--;
+		else if (p->t == TOK_EOF) {
+			log_error("Parse error at byte %" PRIptrdiff_t " (line %d): "
+				  "unexpected end of section.",
+				  p->tb - p->fb + 1, p->line);
+			return 0;
+		}
+		_get_token(p, p->t);
+	} while (level);
+
+	return 1;
+}
+
+/*
+ * Skip to the closing brace of the enclosing top-level section by
+ * scanning tokens forward and counting section braces.  On success the
+ * current token is that closing brace, so the caller can match it.
+ * On failure (unexpected end of buffer) an error is logged.
+ */
+static int _skip_to_top_section_end(struct parser *p)
+{
+	int level = 0;
+
+	for (;;) {
+		if (p->t == TOK_SECTION_E) {
+			if (!level)
+				return 1;
+			level--;
+		} else if (p->t == TOK_SECTION_B)
+			level++;
+		else if (p->t == TOK_EOF) {
+			log_error("Parse error at byte %" PRIptrdiff_t " (line %d): "
+				  "unexpected end of section.",
+				  p->tb - p->fb + 1, p->line);
+			return 0;
+		}
+		_get_token(p, p->t);
+	}
+}
+
 static struct dm_config_node *_section(struct parser *p, struct dm_config_node *parent)
 {
 	/* IDENTIFIER SECTION_B_CHAR VALUE* SECTION_E_CHAR */
 
 	struct dm_config_node *root;
 	struct dm_config_value *value;
-	const char *te;
 	char *str;
 	size_t len;
 	unsigned depth;
@@ -675,6 +791,30 @@ static struct dm_config_node *_section(struct parser *p, struct dm_config_node *
 		return NULL;
 	}
 
+	if (p->filter && (p->t == TOK_SECTION_B)) {
+		/*
+		 * A '/' in the section name nests like SECTION_B_CHAR, so
+		 * include it in the depth reported to the filter.
+		 */
+		switch (p->filter(parent, str,
+				  p->depth + dm_count_chars(str, strlen(str), '/'),
+				  p->filter_arg)) {
+		case DM_CONFIG_SECTION_STOP:
+			if (p->depth == 1) {
+				if (!_skip_to_top_section_end(p))
+					return_NULL;
+				return parent;
+			}
+			/* fall through */
+		case DM_CONFIG_SECTION_SKIP:
+			if (!_skip_section(p))
+				return_NULL;
+			return parent;
+		default:
+			break;
+		}
+	}
+
 	/* Every '/' in identifier nests a section just like SECTION_B_CHAR */
 	depth = dm_count_chars(str, strlen(str), '/');
 	if (p->t == TOK_SECTION_B)
@@ -691,8 +831,6 @@ static struct dm_config_node *_section(struct parser *p, struct dm_config_node *
 		return_NULL;
 
 	if (p->t == TOK_SECTION_B) {
-		if (p->stop_after_section)
-			++p->section_indent;
 		match(TOK_SECTION_B);
 		p->depth += depth;
 		while (p->t != TOK_SECTION_E) {
@@ -703,22 +841,6 @@ static struct dm_config_node *_section(struct parser *p, struct dm_config_node *
 		}
 		p->depth -= depth;
 		match(TOK_SECTION_E);
-		if (p->stop_after_section && (--p->section_indent == 1)) {
-			if (!strcmp(str, p->stop_after_section)) {
-				/* Found stopping section name -> parsing is finished.
-				 * Now try to find the sequence "\n}\n" from end of b
-				 * parsed buffer to continue filling remaining nodes.
-				 * When missing, keep current token and parse the rest. */
-				for (te = p->fe - 1; te > p->tb; --te)
-					if ((te[-2] == '\n') &&
-					    (te[-1] == '}') &&
-					    (te[ 0] == '\n')) {
-						p->te = te;
-						p->t = TOK_SECTION_E;
-						break;
-					}
-			}
-		}
 	} else {
 		match(TOK_EQ);
 		p->key = root->key;

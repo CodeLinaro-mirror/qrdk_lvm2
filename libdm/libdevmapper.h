@@ -3918,7 +3918,28 @@ struct dm_config_tree *dm_config_create(void);
 struct dm_config_tree *dm_config_from_string(const char *config_settings);
 int dm_config_parse(struct dm_config_tree *cft, const char *start, const char *end);
 int dm_config_parse_without_dup_node_check(struct dm_config_tree *cft, const char *start, const char *end);
+
+/*
+ * Parse the top-level section values and the named first-level subsection
+ * of it, skipping the rest of the top-level section.
+ */
 int dm_config_parse_only_section(struct dm_config_tree *cft, const char *start, const char *end, const char *section);
+
+/* Actions returned by the section filter of dm_config_parse_filtered. */
+enum dm_config_section_action {
+	DM_CONFIG_SECTION_PARSE = 0,
+	DM_CONFIG_SECTION_SKIP,
+	DM_CONFIG_SECTION_STOP
+};
+
+/* Section filter passed to dm_config_parse_filtered. */
+typedef enum dm_config_section_action (*dm_config_section_filter_fn)(const struct dm_config_node *parent,
+								     const char *name,
+								     unsigned depth, void *arg);
+
+/* Parse only the sections of the config that the filter selects. */
+int dm_config_parse_filtered(struct dm_config_tree *cft, const char *start, const char *end,
+			     dm_config_section_filter_fn filter, void *arg);
 
 void *dm_config_get_custom(struct dm_config_tree *cft);
 void dm_config_set_custom(struct dm_config_tree *cft, void *custom);
