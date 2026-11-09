@@ -6150,7 +6150,7 @@ do_command:
 				dm_list_add(&devs, &devl->list);
 			}
 
-			if (!persist_vgcreate_begin(cmd, pp->vg_name, local_key, local_host_id, pp->setpersist_flags, &devs)) {
+			if (!persist_vgcreate_begin(cmd, pp->vg_name, pp->setpersist_flags, &devs)) {
 				log_error("Failed to start persistent reservation.");
 				return 0;
 			}
