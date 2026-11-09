@@ -29,6 +29,9 @@
 #define PR_TYPE_WEAR 5
 #define PR_TYPE_EAAR 6
 
+/* hex string. key is 8 bytes (16 hex chars) */
+#define PR_KEY_BUF_SIZE 20
+
 #define SETPR_Y			0x00000001
 #define SETPR_N			0x00000002
 #define SETPR_REQUIRE		0x00000004
