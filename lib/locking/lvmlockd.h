@@ -21,6 +21,22 @@ struct lockd_state {
 	uint64_t generation;
 };
 
+struct vgcreate_lockd_params {
+	int scan_mode;		/* global mode seen in the label scan (0 if no shared VGs) */
+	int global_mode;	/* global mode the new VG will use */
+	int bootstrap;		/* no shared VGs exist, the new VG bootstraps the global mode */
+};
+
+/*
+ * Protection held by lock_global_devs() on the devices a command is
+ * about to claim, until unlock_global_devs().
+ */
+enum global_devs_held {
+	GLOBAL_DEVS_NONE = 0,
+	GLOBAL_DEVS_GL,		/* global lock held ex */
+	GLOBAL_DEVS_PR,		/* PR held on the devices */
+};
+
 #define LOCKD_SANLOCK_LV_NAME "lvmlock"
 
 /* lockd_lv flags */
@@ -75,12 +91,6 @@ struct lockd_state {
 #define LOCKD_GLOBAL_MODE_1	1
 #define LOCKD_GLOBAL_MODE_2	2
 
-enum global_devs_held {
-	GLOBAL_DEVS_NONE = 0,
-	GLOBAL_DEVS_GL,		/* global lock held ex */
-	GLOBAL_DEVS_PR,		/* PR held on the devices */
-};
-
 /* Sentinel for a lockd request that carries no global mode (e.g. gl unlock). */
 #define LOCKD_GLOBAL_MODE_NONE	(-1)
 
@@ -114,10 +124,12 @@ void lvmlockd_disconnect(void);
 int lockd_get_scan_global_mode(int *global_mode, const char **global_type);
 int lockd_get_bootstrap_global_mode(struct cmd_context *cmd, const char *lock_type,
 				    int *global_mode);
-int lockd_global_device_lock(struct cmd_context *cmd, struct dm_list *devs,
+int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 			     int bootstrap, enum global_devs_held *held);
-int lockd_global_device_unlock(struct cmd_context *cmd, struct dm_list *devs,
+int lockd_global_devices_unlock(struct cmd_context *cmd, struct dm_list *devs,
 			       enum global_devs_held held);
+int lockd_vgcreate_begin(struct cmd_context *cmd, const char *lock_type,
+			 struct vgcreate_lockd_params *params);
 
 
 /* vgcreate/vgremove use init/free */
@@ -262,6 +274,12 @@ static inline int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_l
 
 static inline int lockd_global_devices_unlock(struct cmd_context *cmd, struct dm_list *devs,
 					     enum global_devs_held held)
+{
+	return 1;
+}
+
+static inline int lockd_vgcreate_begin(struct cmd_context *cmd, const char *lock_type,
+				       struct vgcreate_lockd_params *params)
 {
 	return 1;
 }
