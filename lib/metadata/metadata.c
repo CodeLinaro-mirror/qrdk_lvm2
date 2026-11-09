@@ -1495,13 +1495,6 @@ void pvcreate_params_set_defaults(struct pvcreate_params *pp)
 	pp->pva.extent_count = 0;
 	pp->pva.extent_size = 0;
 
-	dm_list_init(&pp->prompts);
-	dm_list_init(&pp->arg_devices);
-	dm_list_init(&pp->arg_process);
-	dm_list_init(&pp->arg_confirm);
-	dm_list_init(&pp->arg_create);
-	dm_list_init(&pp->arg_remove);
-	dm_list_init(&pp->arg_fail);
 	dm_list_init(&pp->pvs);
 }
 
