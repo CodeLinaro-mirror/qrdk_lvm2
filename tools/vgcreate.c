@@ -22,6 +22,7 @@ int vgcreate(struct cmd_context *cmd, int argc, char **argv)
 	struct pvcreate_params pp;
 	struct vgcreate_params vp_new;
 	struct vgcreate_params vp_def;
+	struct vgcreate_lockd_params lockd_params = { 0 };
 	struct volume_group *vg;
 	const char *tag;
 	char *vg_name;
@@ -162,7 +163,16 @@ int vgcreate(struct cmd_context *cmd, int argc, char **argv)
 	 * a local VG.  lockd_init_vg() then writes the VG a second time with
 	 * both lock_type and lock_args set.
 	 */
-	if (!lockd_init_vg(cmd, vg, vp_new.lock_type, 0, arg_str_value(cmd, setlockargs_ARG, NULL))) {
+	/*
+	 * The global mode comes from the shared VGs in the label scan.
+	 * If there are none, this VG bootstraps the global mode.
+	 */
+	if (!lockd_vgcreate_begin(cmd, vp_new.lock_type, &lockd_params))
+		goto_bad;
+
+	if (!lockd_init_vg(cmd, vg, vp_new.lock_type, 0,
+			   arg_str_value(cmd, setlockargs_ARG, NULL),
+			   lockd_params.global_mode, lockd_params.bootstrap)) {
 		log_error("Failed to initialize lock args for lock type %s",
 			  vp_new.lock_type);
 		vg_remove_pvs(vg);
