@@ -89,6 +89,7 @@ struct cmd_report {
  */
 struct global_devs_lock {
 	enum global_devs_held held;
+	unsigned locked:1;	/* lock_global_devs() succeeded, unlock_global_devs() is required */
 	unsigned bootstrap:1;	/* vgcreate: no global lock exists yet, don't take GL */
 	int mode;		/* vgcreate: global mode selected from the scan or config */
 	unsigned handed_off:1;	/* persist_vg*_update stopped or replaced the PR, don't release it */
@@ -190,7 +191,6 @@ struct cmd_context {
 	unsigned lockd_vg_default_sh:1;
 	unsigned lockd_vg_enforce_sh:1;
 	unsigned lockd_lv_sh_for_ex:1;
-	unsigned lockd_global_ex:1;		/* set while global lock held ex (lockd) */
 	unsigned lockf_global_ex:1;		/* set while global lock held ex (flock) */
 	struct global_devs_lock global_devs;	/* see lock_global_devs() */
 	unsigned nolocking:1;
