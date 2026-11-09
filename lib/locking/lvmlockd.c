@@ -810,6 +810,11 @@ static void _lockd_retrieve_lv_pv_list(struct volume_group *vg,
  * When this function returns 1 (success), result/lockd_flags may
  * have been obtained from lvmlockd.  This lvmlockd result may
  * indicate a locking failure.
+ *
+ * A request with no vg_name/lv_name is a global lock request, which
+ * includes the global mode and the name of the VG holding the global
+ * lock, from the command's scan.  An unlock request carries no mode
+ * (LOCKD_GLOBAL_MODE_NONE.)
  */
 
 static int _lockd_request(struct cmd_context *cmd,
@@ -822,6 +827,8 @@ static int _lockd_request(struct cmd_context *cmd,
 		          const char *lv_lock_args,
 		          const char *mode,
 		          const char *opts,
+		          int global_mode,
+		          const char *global_vgname,
 			  const struct lvmlockd_pvs *lock_pvs,
 		          int *result,
 		          uint32_t *result_flags,
@@ -892,6 +899,11 @@ static int _lockd_request(struct cmd_context *cmd,
 		*/
 
 	} else {
+		/*
+		 * No vg_name/lv_name: a global lock request.  Always send
+		 * the global fields; LOCKD_GLOBAL_MODE_NONE and "none"
+		 * mean "no value" (the daemon treats them as absent.)
+		 */
 		reply = _lockd_send_with_pvs(req_name,
 					lock_pvs,
 					"cmd = %s", cmd_name,
@@ -899,6 +911,8 @@ static int _lockd_request(struct cmd_context *cmd,
 					"mode = %s", mode,
 					"opts = %s", opts ?: "none",
 					"vg_lock_type = %s", vg_lock_type ?: "none",
+					"global_mode = " FMTd64, (int64_t) global_mode,
+					"global_vgname = %s", (global_vgname && global_vgname[0]) ? global_vgname : "none",
 					NULL);
 
 		if (!_lockd_result(cmd, req_name, reply, result, result_flags, owner, our_generation))
@@ -2330,6 +2344,7 @@ int lockd_global_create(struct cmd_context *cmd, const char *def_mode, const cha
  req:
 	if (!_lockd_request(cmd, "lock_gl",
 			      NULL, vg_lock_type, NULL, NULL, NULL, NULL, mode, NULL,
+			      LOCKD_GLOBAL_MODE_NONE, NULL,
 			      NULL, &result, &result_flags, &owner, NULL)) {
 		/* No result from lvmlockd, it is probably not running. */
 		log_error("Global lock failed: check that lvmlockd is running.");
@@ -2457,17 +2472,13 @@ out:
 }
 
 /*
- * The global lock protects:
- *
- * - The global VG namespace.  Two VGs cannot have the same name.
- *   Used by any command that creates or removes a VG name,
- *   e.g. vgcreate, vgremove, vgrename, vgsplit, vgmerge.
+ * The global lock protects the same things that PR protects on devices
+ * that do not belong to a VG (see lockd_global_devices_lock):
  *
  * - The set of orphan PVs.
  *   Used by any command that changes a non-PV device into an orphan PV,
- *   an orphan PV into a device, a non-orphan PV (in a VG) into an orphan PV
- *   (not in a VG), or an orphan PV into a non-orphan PV,
- *   e.g. pvcreate, pvremove, vgcreate, vgremove, vgextend, vgreduce.
+ *   an orphan PV into a device, or an orphan PV into a non-orphan PV,
+ *   e.g. pvcreate, pvremove, vgcreate, vgextend.
  *
  * - The properties of orphan PVs.  It is possible to make changes to the
  *   properties of an orphan PV, e.g. pvresize, pvchange.
@@ -2476,33 +2487,23 @@ out:
  * orphan PVs do not belong to a real VG (an artificial VG does not
  * apply since a sanlock lock only exists on real storage.)
  *
- * If a command will change any of the things above, it must first acquire
- * the global lock in exclusive mode.
+ * The global lock is not used to protect the VG namespace (two VGs having
+ * the same name), which PR cannot protect.  Commands that only read global
+ * state, or that change VG names, do not use the global lock.
  *
- * If command is reading any of the things above, it must acquire the global
- * lock in shared mode.  A number of commands read the things above, including:
+ * A command acquires the global lock only in ex mode, and only through
+ * lock_global_devs(), which acquires either PR on the devs or the global
+ * lock, depending on the global mode.  The global lock is released with
+ * unlock_global_devs() (or by lvmlockd when the command disconnects.)
  *
- * - Reporting/display commands which show all VGs.  Any command that
- *   will iterate through the entire VG namespace must first acquire the
- *   global lock shared so that it has an accurate view of the namespace.
+ * (lvmlockd can still acquire the global lock in sh mode, and this function
+ * handles sh, but no command currently uses it.)
  *
- * - A command where a tag name is used to identify what to process.
- *   A tag requires reading all VGs to check if they match the tag.
- *
- * In these cases, the global lock must be acquired before the list of
- * all VGs is created.
- *
- * The global lock is not generally unlocked explicitly in the code.
- * When the command disconnects from lvmlockd, lvmlockd automatically
- * releases the locks held by the command.  The exception is if a command
- * will continue running for a long time while not needing the global lock,
- * e.g. commands that poll to report progress.
- *
- * There are two cases where the global lock can be taken in shared mode,
- * and then later converted to ex.  pvchange and pvresize use process_each_pv
- * which does lockd_gl("sh") to get the list of VGs.  Later, in the "_single"
- * function called within process_each_pv, the PV may be an orphan, in which
- * case the ex global lock is needed, so it's converted to ex at that point.
+ * Commands that release PVs from a VG (vgreduce, vgremove) do not use the
+ * global lock.  The PVs are protected from use by other hosts while they are
+ * released only if the VG uses PR (--setpersist y), where the PR on the PVs
+ * is dropped after the last write to them.  Without VG PR, another host could
+ * use the PVs between the VG write and the final PV write.
  *
  * Effects of misconfiguring use_lvmlockd.
  *
@@ -2535,7 +2536,14 @@ out:
  * are unprotected.
  */
 
-int lockd_global(struct cmd_context *cmd, const char *def_mode)
+/*
+ * A lock request must include the global mode (and the name of the VG holding
+ * the global lock when known), which the command gets from its label scan.
+ * An unlock request does not need them (global_mode LOCKD_GLOBAL_MODE_NONE.)
+ */
+
+static int _lockd_global(struct cmd_context *cmd, const char *def_mode,
+			 int global_mode, const char *global_vgname)
 {
 	struct owner owner = { 0 };
 	char opt_buf[64] = {};
@@ -2602,8 +2610,9 @@ int lockd_global(struct cmd_context *cmd, const char *def_mode)
 	log_debug("lockd global %s", mode);
 
 	if (!_lockd_request(cmd, "lock_gl",
-			    NULL, NULL, NULL, NULL, NULL, NULL, mode, opts,
-			    NULL, &result, &result_flags, &owner, NULL)) {
+			      NULL, NULL, NULL, NULL, NULL, NULL, mode, opts,
+			      global_mode, global_vgname,
+			      NULL, &result, &result_flags, &owner, NULL)) {
 		/* No result from lvmlockd, it is probably not running. */
 
 		/* We don't care if an unlock fails. */
@@ -2809,6 +2818,16 @@ int lockd_global(struct cmd_context *cmd, const char *def_mode)
 }
 
 /*
+ * Old entry point used by lock_global() until the remaining commands are
+ * converted to lock_global_devs(); the global mode comes from the caller's
+ * scan in the new code.
+ */
+int lockd_global(struct cmd_context *cmd, const char *def_mode)
+{
+	return _lockd_global(cmd, def_mode, -1, NULL);
+}
+
+/*
  * VG lock
  *
  * Return 1: continue, lockd_state may still indicate an error
@@ -2964,6 +2983,7 @@ int lockd_vg(struct cmd_context *cmd, const char *vg_name, const char *def_mode,
 
 	if (!_lockd_request(cmd, "lock_vg",
 			      vg_name, NULL, NULL, NULL, NULL, NULL, mode, opts,
+			      LOCKD_GLOBAL_MODE_NONE, NULL,
 			      NULL, &result, &result_flags, &owner, &our_generation)) {
 		/*
 		 * No result from lvmlockd, it is probably not running.
@@ -3499,6 +3519,7 @@ int lockd_lv_name(struct cmd_context *cmd, struct volume_group *vg,
 		if (!_lockd_request(cmd, "lock_lv",
 				       vg->name, vg->lock_type, vg->lock_args,
 				       lv_name, lv_uuid, lock_args, mode, opts,
+				       LOCKD_GLOBAL_MODE_NONE, NULL,
 				       &lock_pvs, &result, &result_flags, NULL, NULL)) {
 			_lockd_free_pv_list(&lock_pvs);
 			/* No result from lvmlockd, it is probably not running. */
@@ -3510,6 +3531,7 @@ int lockd_lv_name(struct cmd_context *cmd, struct volume_group *vg,
 		if (!_lockd_request(cmd, "lock_lv",
 				       vg->name, vg->lock_type, vg->lock_args,
 				       lv_name, lv_uuid, lock_args, mode, opts,
+				       LOCKD_GLOBAL_MODE_NONE, NULL,
 				       NULL, &result, &result_flags, &owner, &our_generation)) {
 			/* No result from lvmlockd, it is probably not running. */
 			log_error("Locking failed for LV %s/%s", vg->name, lv_name);
