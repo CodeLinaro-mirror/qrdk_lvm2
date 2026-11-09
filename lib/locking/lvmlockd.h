@@ -82,6 +82,9 @@ enum global_devs_held {
 	GLOBAL_DEVS_PR,		/* PR held on the devices */
 };
 
+/* Sentinel for a lockd request that carries no global mode (e.g. gl unlock). */
+#define LOCKD_GLOBAL_MODE_NONE	(-1)
+
 #define LOCKD_GLOBAL_MODE_1_TAG "LOCKD_GLOBAL_MODE_1"
 #define LOCKD_GLOBAL_MODE_2_TAG "LOCKD_GLOBAL_MODE_2"
 #define LOCKD_GLOBAL_LOCK_1_TAG "LOCKD_GLOBAL_LOCK_1"
