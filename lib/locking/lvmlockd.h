@@ -72,6 +72,16 @@ struct lockd_state {
 #define LOCKOPT_REPAIRLV	0x00040000
 #define LOCKOPT_NOWATCHDOG	0x00080000
 
+#define LOCKD_GLOBAL_MODE_0	0
+#define LOCKD_GLOBAL_MODE_1	1
+#define LOCKD_GLOBAL_MODE_2	2
+
+enum global_devs_held {
+	GLOBAL_DEVS_NONE = 0,
+	GLOBAL_DEVS_GL,		/* global lock held ex */
+	GLOBAL_DEVS_PR,		/* PR held on the devices */
+};
+
 #define LOCKD_GLOBAL_MODE_1_TAG "LOCKD_GLOBAL_MODE_1"
 #define LOCKD_GLOBAL_MODE_2_TAG "LOCKD_GLOBAL_MODE_2"
 #define LOCKD_GLOBAL_LOCK_1_TAG "LOCKD_GLOBAL_LOCK_1"
