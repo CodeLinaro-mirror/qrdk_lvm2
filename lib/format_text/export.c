@@ -806,7 +806,14 @@ static int _print_lvs(struct formatter *f, struct volume_group *vg)
 	_inc_indent(f);
 
 	/*
-	 * Write visible LVs first
+	 * Write the sanlock lvmlock LV first to optimize label_scan
+	 * vgsummary parsing which looks for it.
+	 */
+	if (vg->sanlock_lv && !_print_lv(f, vg->sanlock_lv))
+		return_0;
+
+	/*
+	 * Write visible LVs before hidden LVs.
 	 */
 	dm_list_iterate_items(lvl, &vg->lvs) {
 		if (!(lv_is_visible(lvl->lv)))
@@ -816,7 +823,7 @@ static int _print_lvs(struct formatter *f, struct volume_group *vg)
 	}
 
 	dm_list_iterate_items(lvl, &vg->lvs) {
-		if ((lv_is_visible(lvl->lv)))
+		if ((lv_is_visible(lvl->lv)) || (lvl->lv == vg->sanlock_lv))
 			continue;
 		if (!_print_lv(f, lvl->lv))
 			return_0;
