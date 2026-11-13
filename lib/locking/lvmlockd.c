@@ -740,8 +740,15 @@ static int _create_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg,
 
 static int _remove_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg)
 {
-	if (!lv_remove(vg->sanlock_lv)) {
-		log_error("Failed to remove sanlock LV %s/%s", vg->name, vg->sanlock_lv->name);
+	struct logical_volume *lv = vg->sanlock_lv;
+
+	/*
+	 * lv_remove resets vg->sanlock_lv in _lv_reduce, so the LV
+	 * is referenced through the local pointer below.
+	 */
+
+	if (!lv_remove(lv)) {
+		log_error("Failed to remove sanlock LV %s/%s", vg->name, lv->name);
 		return 0;
 	}
 

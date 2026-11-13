@@ -1672,6 +1672,11 @@ static int _lv_reduce(struct logical_volume *lv, uint32_t extents, int delete)
 		lv->vg->pool_metadata_spare_lv = NULL;
 	}
 
+	if (lv == lv->vg->sanlock_lv) {
+		lv->status &= ~LOCKD_SANLOCK_LV;
+		lv->vg->sanlock_lv = NULL;
+	}
+
 	/* Remove the LV if it is now empty */
 	if (!lv->le_count && !unlink_lv_from_vg(lv))
 		return_0;
