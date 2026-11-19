@@ -3572,13 +3572,31 @@ int dm_tree_preload_children(struct dm_tree_node *dnode,
 		    !_uuid_prefix_matches(child->uuid, uuid_prefix, uuid_prefix_len))
 			continue;
 
-		if (dm_tree_node_num_children(child, 0))
-			if (!dm_tree_preload_children(child, uuid_prefix, uuid_prefix_len))
-				return_0;
+		if (dm_tree_node_num_children(child, 0) &&
+		    !dm_tree_preload_children(child, uuid_prefix, uuid_prefix_len)) {
+			stack;
+			/*
+			 * Failing preload has reverted only devices below this child,
+			 * so try to remove also devices created for its siblings.
+			 */
+			if (!_dm_tree_wait_and_revert_activated(dnode))
+				stack;
+			r = 0;
+			break;
+		}
 
 		/* FIXME Cope if name exists with no uuid? */
-		if (!child->info.exists && !(node_created = _create_node(child, dnode)))
-			return_0;
+		if (!child->info.exists && !(node_created = _create_node(child, dnode))) {
+			stack;
+			/*
+			 * Without this device its parent cannot be loaded, so try
+			 * to remove all devices already created and preloaded for it.
+			 */
+			if (!_dm_tree_wait_and_revert_activated(dnode))
+				stack;
+			r = 0;
+			break;
+		}
 
 		/* Propagate delayed resume from extended child node */
 		if (child->props.delay_resume_if_extended)
