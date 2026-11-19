@@ -736,7 +736,13 @@ int report_for_selection(struct cmd_context *cmd,
 	 */
 	handle->selection_handle = NULL;
 	destroy_processing_handle(cmd, handle);
-	return r;
+
+	/*
+	 * The _report_all_in_* functions return ECMD_* codes while callers
+	 * expect 0 if the selection could not be evaluated: ECMD_FAILED is
+	 * non-zero and it must not be taken as a match.
+	 */
+	return (r == ECMD_PROCESSED) ? 1 : 0;
 }
 
 static void _check_pv_list(struct cmd_context *cmd, struct report_args *args, struct single_report_args *single_args)

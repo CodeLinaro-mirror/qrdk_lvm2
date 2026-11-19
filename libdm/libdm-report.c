@@ -2332,8 +2332,9 @@ static int _do_report_object(struct dm_report *rh, void *object, int do_output, 
 	if (!(rh->flags & DM_REPORT_OUTPUT_BUFFERED))
 		return dm_report_output(rh);
 out:
+	/* A row that failed to be evaluated must not pass the selection. */
 	if (selected)
-		*selected = row->selected;
+		*selected = r ? row->selected : 0;
 	if (!do_output || !r)
 		dm_pool_free(rh->mem, row);
 	return r;
