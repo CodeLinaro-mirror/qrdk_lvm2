@@ -229,7 +229,7 @@ static int _write_log_header(struct cmd_context *cmd, struct logical_volume *lv)
 		return 0;
 	}
 
-	if (!label_scan_open(dev)) {
+	if (!label_scan_open_rw(dev)) {
 		if (dev_scan_io_failed(dev))
 			log_debug_devs("Skipping mirror log header write on %s: excluded after earlier I/O error.",
 				       dev_name(dev));

@@ -816,7 +816,7 @@ static int _extend_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg, 
 		return 0;
 	}
 
-	if (!label_scan_open(dev)) {
+	if (!label_scan_open_rw(dev)) {
 		if (dev_scan_io_failed(dev))
 			log_debug_devs("Skipping sanlock LV extend on %s: excluded after earlier I/O error.",
 				       dev_name(dev));

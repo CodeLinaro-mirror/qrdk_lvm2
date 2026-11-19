@@ -1804,6 +1804,15 @@ static int _text_pv_write(struct cmd_context *cmd, const struct format_type *fmt
 	if (!lvmcache_update_das(info, pv))
 		return_0;
 
+	/*
+	 * The mda headers are written below, before label_write() opens the
+	 * device; dev_write_bytes() requires the device to be open for writing.
+	 */
+	if (!label_scan_open_rw(pv->dev)) {
+		log_error("Failed to open device %s for writing.", dev_name(pv->dev));
+		return 0;
+	}
+
 	baton.pv = pv;
 	baton.fmt = fmt;
 
@@ -2621,6 +2630,13 @@ static int _text_pv_resize(const struct format_type *fmt,
 		/* FIXME: Maybe MDA0 size would be better? */
 		mda_size = mdac->area.size >> SECTOR_SHIFT;
 		mda_ignored = mda_is_ignored(mda);
+
+		/* Moving the mda zeroes its new position below. */
+		if (!label_scan_open_rw(pv->dev)) {
+			log_error("Failed to open device %s for writing.",
+				  dev_name(pv->dev));
+			return 0;
+		}
 
 		if (!_text_pv_remove_metadata_area(fmt, pv, 1) ||
 		    !_text_pv_add_metadata_area(fmt, pv, 1, 1, mda_size,

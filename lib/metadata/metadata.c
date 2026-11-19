@@ -2970,11 +2970,32 @@ int vg_write(struct volume_group *vg)
 		return 0;
 	}
 
-	if (vg->cmd->wipe_outdated_pvs)
-		_wipe_outdated_pvs(vg->cmd, vg);
-
+	/*
+	 * Archive the committed metadata before anything is written, so a
+	 * failed archive aborts the write with nothing modified yet.
+	 */
 	if (!vg_is_archived(vg) && vg->vg_committed && !archive(vg->vg_committed))
 		return_0;
+
+	/*
+	 * The PVs were opened read-only for scanning, and the devs that
+	 * vg_write() writes to must be open for writing, which
+	 * dev_write_bytes() requires.  A command updating an existing VG
+	 * has already reopened them in vg_read(); a VG read from a file
+	 * (vgcfgrestore) has not, and PVs created by pvcreate were closed
+	 * at its end to release the exclusive open.  Reopen as the last
+	 * step before the first write: opening a device for writing fires
+	 * udev events, so checks that can fail without writing run first.
+	 */
+	dm_list_iterate_items(pvl, &vg->pvs) {
+		if (!pvl->pv->dev)
+			continue;
+		if (!label_scan_reopen_rw(pvl->pv->dev))
+			return_0;
+	}
+
+	if (vg->cmd->wipe_outdated_pvs)
+		_wipe_outdated_pvs(vg->cmd, vg);
 
 	if (critical_section())
 		log_error(INTERNAL_ERROR

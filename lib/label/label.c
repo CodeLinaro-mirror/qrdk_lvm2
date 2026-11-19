@@ -210,7 +210,7 @@ int label_write(struct device *dev, struct label *label)
 			 PRIu32 ".", dev_name(dev), label->sector,
 			 htole32(lh->offset_xl));
 
-	if (!label_scan_open(dev)) {
+	if (!label_scan_open_rw(dev)) {
 		if (dev_scan_io_failed(dev))
 			log_debug_devs("Skipping label write on %s: excluded after earlier I/O error.",
 				       dev_name(dev));
@@ -1926,6 +1926,23 @@ bool dev_read_bytes(struct device *dev, uint64_t start, size_t len, void *data)
 
 }
 
+/*
+ * Writing requires the dev to be open for writing in the blkio.  The
+ * caller that decided to write opens it: the last byte limit that
+ * dev_set_last_byte() clamps a write to is keyed on the blkio index
+ * of the dev, which closing and reopening the dev to change its mode
+ * would replace, leaving the write unlimited.
+ */
+static bool _dev_require_rw(struct device *dev)
+{
+	if (_in_blkio(dev) && (dev->flags & DEV_BLKIO_WRITE))
+		return true;
+
+	log_error(INTERNAL_ERROR "Cannot write to %s: not open for writing.",
+		  dev_name(dev));
+	return false;
+}
+
 bool dev_write_bytes(struct device *dev, uint64_t start, size_t len, void *data)
 {
 	if (test_mode())
@@ -1937,28 +1954,8 @@ bool dev_write_bytes(struct device *dev, uint64_t start, size_t len, void *data)
 		return false;
 	}
 
-	if (_in_blkio(dev) && !(dev->flags & DEV_BLKIO_WRITE)) {
-		/* FIXME: avoid tossing out blkio blocks just to replace fd. */
-		log_debug("close and reopen to write %s", dev_name(dev));
-		_scan_dev_close(dev);
-
-		dev->flags |= DEV_BLKIO_WRITE;
-		(void) label_scan_open(dev); /* checked later */
-	}
-
-	if (dev->blkio_di < 0) {
-		/* This is not often needed. */
-		dev->flags |= DEV_BLKIO_WRITE;
-		if (!label_scan_open(dev)) {
-			if (dev_scan_io_failed(dev))
-				log_debug_devs("Skipping write to %s: excluded after earlier I/O error.",
-					       dev_name(dev));
-			else
-				log_error("Error opening device %s for writing at %llu length %zu.",
-					  dev_name(dev), (unsigned long long)start, len);
-			return false;
-		}
-	}
+	if (!_dev_require_rw(dev))
+		return_false;
 
 	if (!blkio_write_bytes(scan_blkio, dev->blkio_di, start, len, data)) {
 		log_error("Error writing device %s at %llu length %zu.",
@@ -2010,25 +2007,8 @@ bool dev_set_bytes(struct device *dev, uint64_t start, size_t len, uint8_t val)
 		return false;
 	}
 
-	if (_in_blkio(dev) && !(dev->flags & DEV_BLKIO_WRITE)) {
-		log_debug("close and reopen to write %s", dev_name(dev));
-		_scan_dev_close(dev);
-		/* goes to label_scan_open() since blkio_di < 0 */
-	}
-
-	if (dev->blkio_di == -1) {
-		/* This is not often needed. */
-		dev->flags |= DEV_BLKIO_WRITE;
-		if (!label_scan_open(dev)) {
-			if (dev_scan_io_failed(dev))
-				log_debug_devs("Skipping write to %s: excluded after earlier I/O error.",
-					       dev_name(dev));
-			else
-				log_error("Error opening device %s for writing at %llu length %zu.",
-					  dev_name(dev), (unsigned long long)start, len);
-			return false;
-		}
-	}
+	if (!_dev_require_rw(dev))
+		return_false;
 
 	dev_set_last_byte(dev, start + len);
 

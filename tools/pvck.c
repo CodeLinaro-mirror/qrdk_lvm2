@@ -20,6 +20,7 @@
 #include "lib/mm/xlate.h"
 #include "lib/misc/crc.h"
 #include "lib/device/device_id.h"
+#include "lib/label/label.h"
 
 #define ONE_MB_IN_BYTES 1048576
 
@@ -2000,6 +2001,12 @@ static int _repair_label_header(struct cmd_context *cmd, const char *repair,
 	    yes_no_prompt("Write new LVM header to %s? ", dev_name(dev)) == 'n')
 		return 0;
 
+	if (!label_scan_open_rw(dev)) {
+		log_error("Failed to open device %s for writing label header.",
+			  dev_name(dev));
+		return 0;
+	}
+
 	if (!dev_write_bytes(dev, lh_offset, 512, buf)) {
 	        log_error("Failed to write new header.");
 	        return 0;
@@ -2527,6 +2534,12 @@ static int _repair_pv_header(struct cmd_context *cmd, const char *repair,
 	    yes_no_prompt("Write new LVM header to %s? ", dev_name(dev)) == 'n')
 		goto fail;
 
+	if (!label_scan_open_rw(dev)) {
+		log_error("Failed to open device %s for writing pv header.",
+			  dev_name(dev));
+		goto fail;
+	}
+
 	if (!dev_write_bytes(dev, lh_offset, 512, head_buf)) {
 	        log_error("Failed to write new header.");
 		goto fail;
@@ -2603,6 +2616,12 @@ static int _update_mda(struct cmd_context *cmd, struct metadata_file *mf, struct
 	if (!arg_is_set(cmd, yes_ARG) &&
 	    yes_no_prompt("Write new LVM metadata to %s? ", dev_name(dev)) == 'n')
 		goto fail;
+
+	if (!label_scan_open_rw(dev)) {
+		log_error("Failed to open device %s for writing metadata.",
+			  dev_name(dev));
+		goto fail;
+	}
 
 	if (!dev_write_bytes(dev, text_offset, mf->text_size, mf->text_buf)) {
 		log_error("Failed to write new mda text.");
