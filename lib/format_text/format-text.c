@@ -2626,14 +2626,53 @@ static int _text_pv_resize(const struct format_type *fmt,
 	struct format_instance *fid = pv->fid;
 	struct metadata_area *mda;
 	struct mda_context *mdac;
+	struct pv_segment *peg;
 	uint64_t size_reduction;
-	uint64_t mda_size;
+	uint64_t mda_size = 0;
 	unsigned mda_ignored;
 
 	if (*pv->old_id.uuid)
 		memcpy(pvid, &pv->old_id.uuid, ID_LEN);
 	else
 		memcpy(pvid, &pv->id.uuid, ID_LEN);
+
+	/*
+	 * The pre-check and the move below both need the mda at the end and
+	 * its size.  Neither modifies the fid, so look it up once and keep
+	 * the answer: a second lookup could only differ by a bug.
+	 */
+	mda = fid_get_mda_indexed(fid, pvid, ID_LEN, 1);
+	mdac = mda ? mda->metadata_locn : NULL;
+	if (mdac)
+		mda_size = mdac->area.size >> SECTOR_SHIFT;
+
+	/*
+	 * Moving the mda at the end wipes the start of its new position on
+	 * disk right away, and with pe_count reset below nothing keeps it
+	 * off the data area. The caller compares the new extent count with
+	 * the allocated extents only after this function returns, so refuse
+	 * here, before anything is changed, if the mda would not fit behind
+	 * the allocated extents.
+	 */
+	if (mdac) {
+		dm_list_iterate_items(peg, &pv->segments) {
+			uint64_t data_end;
+
+			if (!pvseg_is_allocated(peg))
+				continue;
+
+			data_end = pv->pe_start +
+				   ((uint64_t) peg->pe + peg->len) * pv->pe_size;
+
+			if (data_end + mda_size > size) {
+				log_error("%s: cannot resize to " FMTu64 " sectors as "
+					  "metadata area at the end would overlap "
+					  "allocated extents.",
+					  pv_dev_name(pv), size);
+				return 0;
+			}
+		}
+	}
 
 	/*
 	 * First, set the new size and update the cache and reset pe_count.
@@ -2644,10 +2683,8 @@ static int _text_pv_resize(const struct format_type *fmt,
 	pv->pe_count = 0;
 
 	/* If there's an mda at the end, move it to a new position. */
-	if ((mda = fid_get_mda_indexed(fid, pvid, ID_LEN, 1)) &&
-	    (mdac = mda->metadata_locn)) {
+	if (mdac) {
 		/* FIXME: Maybe MDA0 size would be better? */
-		mda_size = mdac->area.size >> SECTOR_SHIFT;
 		mda_ignored = mda_is_ignored(mda);
 
 		/* Moving the mda zeroes its new position below. */
