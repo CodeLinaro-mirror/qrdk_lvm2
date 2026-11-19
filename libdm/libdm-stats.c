@@ -1377,6 +1377,14 @@ static int _stats_parse_histogram(struct dm_pool *mem, char *hist_str,
 			if (*c == ':')
 				c++;
 
+			/* bounds were parsed from the @stats_list row */
+			if (bin >= hist.nr_bins) {
+				log_error("Too many histogram values in "
+					  "@stats_print row: expected %d.",
+					  hist.nr_bins);
+				goto bad;
+			}
+
 			cur.upper = bounds->bins[bin].upper;
 			cur.count = this_val;
 			sum += this_val;
@@ -1387,6 +1395,13 @@ static int _stats_parse_histogram(struct dm_pool *mem, char *hist_str,
 			bin++;
 		}
 	} while (*c && (*c != '\n'));
+
+	/* every reader of the histogram trusts nr_bins */
+	if (bin != hist.nr_bins) {
+		log_error("Expected %d histogram values in @stats_print row, "
+			  "found %d.", hist.nr_bins, bin);
+		goto bad;
+	}
 
 	log_debug("Added region histogram data with %d entries.", hist.nr_bins);
 
