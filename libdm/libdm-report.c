@@ -5107,6 +5107,7 @@ static int _output_as_rows(struct dm_report *rh)
 	struct dm_report_field *field;
 	struct row *row;
 	const char *heading;
+	char *line;
 
 	dm_list_iterate_items(fp, &rh->field_props) {
 		if (fp->flags & FLD_HIDDEN) {
@@ -5159,7 +5160,11 @@ static int _output_as_rows(struct dm_report *rh)
 			log_error("dm_report: Failed to terminate row");
 			goto bad;
 		}
-		log_print("%s", (char *) dm_pool_end_object(rh->mem));
+
+		line = (char *) dm_pool_end_object(rh->mem);
+		log_print("%s", line);
+		/* The line is the newest object in the pool, drop it once printed. */
+		dm_pool_free(rh->mem, line);
 	}
 
 	_destroy_rows(rh);
@@ -5278,6 +5283,8 @@ static int _output_as_columns(struct dm_report *rh)
 
 		line = (char *) dm_pool_end_object(rh->mem);
 		log_print("%*s", rh->group_item ? rh->group_item->group->indent + (int) strlen(line) : 0, line);
+		/* The line is the newest object in the pool, drop it once printed. */
+		dm_pool_free(rh->mem, line);
 		if (!(rh->flags & DM_REPORT_OUTPUT_MULTIPLE_TIMES))
 			dm_list_del(&row->list);
 	}
