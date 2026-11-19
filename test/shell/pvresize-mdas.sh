@@ -35,3 +35,27 @@ pvresize --setphysicalvolumesize 3m -y "$dev1"
 check pv_field "$dev1" pv_size 3.00m
 check pv_field "$dev1" pv_mda_count 1
 pvs "$dev1"
+
+# Check refused reduction does not wipe the new position
+# of the 2nd mda when it is within allocated extents
+pvcreate --metadatacopies 2 -y "$dev1"
+vgcreate -s 1m $vg "$dev1"
+lvcreate -Zn -l 100%FREE -n $lv1 $vg
+dd if=/dev/urandom of=data bs=1M count="$(get lv_field $vg/$lv1 lv_size --units m --nosuffix | cut -d. -f1)"
+dd if=data of="$DM_DEV_DIR/$vg/$lv1" bs=1M oflag=direct
+not pvresize --setphysicalvolumesize 4m -y "$dev1" |& tee out
+grep "cannot resize to" out
+dd if="$DM_DEV_DIR/$vg/$lv1" of=data2 bs=1M iflag=direct
+cmp data data2
+check pv_field "$dev1" pv_mda_count 2
+vgck $vg
+
+# Reduction passes when the 2nd mda fits behind allocated extents
+lvreduce -f -l 1 $vg/$lv1
+pvresize --setphysicalvolumesize 4m -y "$dev1"
+check pv_field "$dev1" pv_mda_count 2
+dd if="$DM_DEV_DIR/$vg/$lv1" of=data2 bs=1M iflag=direct
+cmp -n 1048576 data data2
+vgck $vg
+
+vgremove -ff $vg
