@@ -661,7 +661,9 @@ static struct dm_config_node *_find_or_make_node(struct dm_pool *mem,
 
 		if (!no_dup_node_check) {
 			while (cn) {
-				if (_tok_match(cn->key, path, e)) {
+				/* Only a section can hold the rest of the path */
+				if (_tok_match(cn->key, path, e) &&
+				    !(*e && cn->v)) {
 					/* Inefficient */
 					if (!cn_found)
 						cn_found = cn;
@@ -753,6 +755,7 @@ static struct dm_config_node *_section(struct parser *p, struct dm_config_node *
 	char *str;
 	size_t len;
 	unsigned depth;
+	int name_used;
 	/*
 	 * Keep small: _section() recurses up to MAX_SECTION_DEPTH and
 	 * also runs on dmeventd's 300KiB monitoring thread stacks.
@@ -828,6 +831,22 @@ static struct dm_config_node *_section(struct parser *p, struct dm_config_node *
 	}
 
 	if (!(root = _find_or_make_node(p->mem, parent, str, p->no_dup_node_check)))
+		return_NULL;
+
+	/*
+	 * A node is either a value or a section and users tell them apart
+	 * by the value.  When both share a name (e.g. the 'description'
+	 * header field and a VG of that name in a backup file) keep them
+	 * as two nodes, just like parsing without the dup node check does.
+	 */
+	if (p->t == TOK_SECTION_B)
+		name_used = (root->v != NULL);
+	else
+		name_used = (root->child != NULL);
+
+	if (name_used &&
+	    !(root = _make_node(p->mem, root->key, root->key + strlen(root->key),
+				root->parent)))
 		return_NULL;
 
 	if (p->t == TOK_SECTION_B) {
