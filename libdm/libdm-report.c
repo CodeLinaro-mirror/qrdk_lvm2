@@ -2212,6 +2212,7 @@ static int _do_report_object(struct dm_report *rh, void *object, int do_output, 
 	struct row *row = NULL;
 	struct dm_report_field *field;
 	void *data = NULL;
+	int keep = 0;
 	int r = 0;
 
 	if (!rh) {
@@ -2328,6 +2329,7 @@ static int _do_report_object(struct dm_report *rh, void *object, int do_output, 
 		goto out;
 
 	dm_list_add(&rh->rows, &row->list);
+	keep = 1;
 
 	if (!(rh->flags & DM_REPORT_OUTPUT_BUFFERED))
 		return dm_report_output(rh);
@@ -2335,8 +2337,18 @@ out:
 	/* A row that failed to be evaluated must not pass the selection. */
 	if (selected)
 		*selected = r ? row->selected : 0;
-	if (!do_output || !r)
+	/*
+	 * A row that was not added to rh->rows (report failed, output not
+	 * requested or row not selected) is never used again: release it
+	 * now together with all its field data, otherwise it stays in the
+	 * pool until all rows are destroyed. Do not leave rh->first_row
+	 * pointing to it for _destroy_rows() to free it again.
+	 */
+	if (!keep) {
+		if (rh->first_row == row)
+			rh->first_row = NULL;
 		dm_pool_free(rh->mem, row);
+	}
 	return r;
 }
 
