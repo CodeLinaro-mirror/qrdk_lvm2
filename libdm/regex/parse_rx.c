@@ -15,12 +15,16 @@
 
 #include "parse_rx.h"
 
+#define MAX_GROUP_DEPTH 128
+
 struct parse_sp {		/* scratch pad for the parsing process */
 	struct dm_pool *mem;
 	int type;		/* token type, 0 indicates a charset */
 	dm_bitset_t charset;	/* The current charset */
 	const char *cursor;	/* where we are in the regex */
 	const char *rx_end;	/* one past the end of the expression being parsed */
+	unsigned depth;		/* nesting level of '(' ')' groups */
+	unsigned depth_exceeded;	/* the MAX_GROUP_DEPTH limit was reached */
 };
 
 static struct rx_node *_or_term(struct parse_sp *ps);
@@ -243,9 +247,18 @@ static struct rx_node *_term(struct parse_sp *ps)
 		break;
 
 	case '(':
+		if (ps->depth >= MAX_GROUP_DEPTH) {
+			log_error("Too many nested '(' in regular expression.");
+			ps->depth_exceeded = 1;
+			return NULL;
+		}
 		if (!_rx_get_token(ps))
 			return_NULL;
+		ps->depth++;
 		n = _or_term(ps);
+		ps->depth--;
+		if (ps->depth_exceeded)
+			return_NULL;	/* too deep, already reported */
 		if (ps->type != ')') {
 			log_error("missing ')' in regular expression");
 			return NULL;
@@ -583,8 +596,13 @@ struct rx_node *rx_parse_tok(struct dm_pool *mem,
 		goto bad;
 	}
 
-	if (!(r = _or_term(ps))) {
+	/*
+	 * The depth limit can be hit in a tail that _cat_term() discards by
+	 * returning the part parsed before it, so check the error separately.
+	 */
+	if (!(r = _or_term(ps)) || ps->depth_exceeded) {
 		log_error("Parse error in regex.");
+		r = NULL;
 		goto bad;
 	}
 

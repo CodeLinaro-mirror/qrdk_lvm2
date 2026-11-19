@@ -34,6 +34,7 @@ struct selection {
 	struct dm_pool *regex_mem;
 	struct selection_node *selection_root;
 	int add_new_fields;
+	unsigned depth;
 };
 
 struct report_group_item;
@@ -3791,9 +3792,29 @@ static int _get_reserved_value(struct dm_report *rh, uint32_t field_num,
 	return 1;
 }
 
+/*
+ * Memory needed to compile a regex grows with the square of its length
+ * (about 13MiB for 4096 bytes), so keep regex in selection reasonably short.
+ */
+#define MAX_SELECTION_REGEX_LEN 4096
+
+/* dm_regex_create() joins all patterns into one expression. */
+#define REGEX_PATTERN_OVERHEAD 8
+
 static struct dm_regex *_selection_regex_create(struct selection *selection, const char * const *patterns,
 						unsigned num_patterns)
 {
+	size_t len = 0;
+	unsigned i;
+
+	for (i = 0; i < num_patterns; i++)
+		len += strlen(patterns[i]) + REGEX_PATTERN_OVERHEAD;
+
+	if (len > MAX_SELECTION_REGEX_LEN) {
+		log_error("Regular expression in selection is too long.");
+		return NULL;
+	}
+
 	if (!selection->regex_mem) {
 		if (!(selection->regex_mem = dm_pool_create("report selection regex", 32 * 1024))) {
 			log_error("Failed to create report selection regex memory pool.");
@@ -4316,6 +4337,28 @@ static struct selection_node *_parse_or_ex(struct dm_report *rh,
 					   const char **next,
 					   struct selection_node *or_sn);
 
+#define MAX_SELECTION_DEPTH 128
+
+/* EXPRESSION nested in parentheses, recursion is limited to MAX_SELECTION_DEPTH */
+static struct selection_node *_parse_nested_ex(struct dm_report *rh,
+					       const char *s,
+					       const char **next)
+{
+	struct selection_node *sn;
+
+	if (rh->selection->depth >= MAX_SELECTION_DEPTH) {
+		log_error("Selection has more than %d levels of nested parentheses.",
+			  MAX_SELECTION_DEPTH);
+		return NULL;
+	}
+
+	rh->selection->depth++;
+	sn = _parse_or_ex(rh, s, next, NULL);
+	rh->selection->depth--;
+
+	return sn;
+}
+
 static struct selection_node *_parse_ex(struct dm_report *rh,
 					const char *s,
 					const char **next)
@@ -4333,7 +4376,7 @@ static struct selection_node *_parse_ex(struct dm_report *rh,
 			log_error(_PS_EXPECTED_MSG, *next);
 			goto error;
 		}
-		if (!(sn = _parse_or_ex(rh, tmp, next, NULL)))
+		if (!(sn = _parse_nested_ex(rh, tmp, next)))
 			goto error;
 		sn->type |= SEL_MODIFIER_NOT;
 		if (!_tok_op_log(*next, &tmp, SEL_PRECEDENCE_PE)) {
@@ -4343,7 +4386,7 @@ static struct selection_node *_parse_ex(struct dm_report *rh,
 		*next = tmp;
 	} else if (t == SEL_PRECEDENCE_PS) {
 		/* '(' EXPRESSION ')' */
-		if (!(sn = _parse_or_ex(rh, *next, &tmp, NULL)))
+		if (!(sn = _parse_nested_ex(rh, *next, &tmp)))
 			goto error;
 		if (!_tok_op_log(tmp, next, SEL_PRECEDENCE_PE)) {
 			log_error(_PE_EXPECTED_MSG, *next);
