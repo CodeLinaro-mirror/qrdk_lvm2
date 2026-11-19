@@ -2186,7 +2186,6 @@ static void *_create_text_context(struct dm_pool *mem, struct text_context *tc)
 {
 	struct text_context *new_tc;
 	const char *path;
-	const char *tmp;
 	char *tmp_path;
 	size_t len;
 
@@ -2195,24 +2194,22 @@ static void *_create_text_context(struct dm_pool *mem, struct text_context *tc)
 
 	path = tc->path_live;
 
-	if ((tmp = strstr(path, ".tmp")) && (tmp == path + strlen(path) - 4)) {
-		log_error("%s: Volume group filename may not end in .tmp",
-			  path);
-		return NULL;
-	}
-
 	if (!(new_tc = dm_pool_alloc(mem, sizeof(*new_tc))))
 		return_NULL;
 
 	if (!(new_tc->path_live = dm_pool_strdup(mem, path)))
 		goto_bad;
 
-	/* If path_edit not defined, create one from path_live with .tmp suffix. */
+	/*
+	 * If path_edit not defined, create one from path_live with .tmp~ suffix.
+	 * A backup file is named after its VG and '~' is not valid in a VG name,
+	 * so path_edit never matches the path_live of another VG.
+	 */
 	if (!tc->path_edit) {
-		len = strlen(path) + 5;
+		len = strlen(path) + 6;
 		if (!(tmp_path = dm_pool_alloc(mem, len)))
 			goto_bad;
-		(void)dm_snprintf(tmp_path, len, "%s.tmp", path);
+		(void)dm_snprintf(tmp_path, len, "%s.tmp~", path);
 		new_tc->path_edit = tmp_path;
 	}
 	else if (!(new_tc->path_edit = dm_pool_strdup(mem, tc->path_edit)))
