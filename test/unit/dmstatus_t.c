@@ -247,6 +247,63 @@ static void _test_raid_status_aligned(void *fixture)
 					    NULL));
 }
 
+static void _test_cache_status(void *fixture)
+{
+	struct dm_pool *mem = fixture;
+	struct dm_status_cache *s = NULL;
+
+	T_ASSERT(dm_get_status_cache(mem,
+				     "8 9/2048 128 2/1024 0 4 0 0 0 0 0 1 writeback "
+				     "2 migration_threshold 2048 smq 0 rw - ",
+				     &s));
+	if (s) {
+		T_ASSERT_EQUAL(s->core_argc, 2);
+		T_ASSERT(!strcmp(s->core_argv[0], "migration_threshold"));
+		T_ASSERT(!strcmp(s->core_argv[1], "2048"));
+		T_ASSERT(!strcmp(s->policy_name, "smq"));
+		T_ASSERT_EQUAL(s->policy_argc, 0);
+		T_ASSERT(!s->policy_argv);
+		T_ASSERT(!s->read_only);
+	}
+
+	/* Policy args may be the last fields of the status. */
+	T_ASSERT(dm_get_status_cache(mem,
+				     "8 9/2048 128 2/1024 0 4 0 0 0 0 0 1 writethrough "
+				     "2 migration_threshold 2048 "
+				     "mq 4 random_threshold 4 sequential_threshold 512",
+				     &s));
+	if (s) {
+		T_ASSERT(!strcmp(s->policy_name, "mq"));
+		T_ASSERT_EQUAL(s->policy_argc, 4);
+		T_ASSERT(!strcmp(s->policy_argv[0], "random_threshold"));
+		T_ASSERT(!strcmp(s->policy_argv[3], "512"));
+	}
+
+	/* Negative or unbacked count of policy args. */
+	T_ASSERT(!dm_get_status_cache(mem,
+				      "8 9/2048 128 2/1024 0 4 0 0 0 0 0 1 writeback "
+				      "2 migration_threshold 2048 smq -1 rw - ",
+				      &s));
+	T_ASSERT(!dm_get_status_cache(mem,
+				      "8 9/2048 128 2/1024 0 4 0 0 0 0 0 1 writeback "
+				      "2 migration_threshold 2048 smq 268435456 rw - ",
+				      &s));
+	T_ASSERT(!dm_get_status_cache(mem,
+				      "8 9/2048 128 2/1024 0 4 0 0 0 0 0 1 writeback "
+				      "2 migration_threshold 2048 smq 2147483647 rw - ",
+				      &s));
+
+	/* Negative or unbacked count of core args. */
+	T_ASSERT(!dm_get_status_cache(mem,
+				      "8 9/2048 128 2/1024 0 4 0 0 0 0 0 1 writeback "
+				      "-2 migration_threshold 2048 smq 0 rw - ",
+				      &s));
+	T_ASSERT(!dm_get_status_cache(mem,
+				      "8 9/2048 128 2/1024 0 4 0 0 0 0 0 1 writeback "
+				      "536870912 migration_threshold 2048 smq 0 rw - ",
+				      &s));
+}
+
 void dm_status_tests(struct dm_list *all_tests)
 {
 	struct test_suite *ts = test_suite_create(_mem_init, _mem_exit);
@@ -258,5 +315,6 @@ void dm_status_tests(struct dm_list *all_tests)
 	register_test(ts, "/device-mapper/mirror/status", "parsing mirror status", _test_mirror_status);
 	register_test(ts, "/device-mapper/raid/status", "parsing raid status", _test_raid_status);
 	register_test(ts, "/device-mapper/raid/status-aligned", "parsing aligned raid status", _test_raid_status_aligned);
+	register_test(ts, "/device-mapper/cache/status", "parsing cache status", _test_cache_status);
 	dm_list_add(all_tests, &ts->list);
 }
