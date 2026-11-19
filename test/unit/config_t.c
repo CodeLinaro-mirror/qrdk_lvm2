@@ -590,6 +590,74 @@ static void test_value_and_section(void *fixture)
 	}
 }
 
+/*
+ * dm_config_parse_only_section() skips the rest of the parent section once
+ * the wanted section is parsed and continues with the nodes that follow the
+ * parent.  The parent has to end where the full parser ends it: a "}" on its
+ * own line inside of a string or a comment is not the end of a section.
+ * lvm2 metadata have such a string after the VG section, the 'description'
+ * keeps the command line including its newlines.
+ */
+#define ONLY_VG_HEAD \
+	"vg {\n" \
+	"id = \"yada-yada\"\n" \
+	"physical_volumes {\n" \
+	"pv0 {\n" \
+	"id = \"abcd-efgh\"\n" \
+	"}\n" \
+	"}\n" \
+	"logical_volumes {\n" \
+	"lv0 {\n"
+#define ONLY_VG_TAIL \
+	"}\n" \
+	"}\n" \
+	"}\n"
+
+static void test_only_section_end(void *fixture)
+{
+	static const struct {
+		const char *text;
+		const char *desc;	/* NULL when the text is not valid */
+	} cases[] = {
+		/* Control: single line description. */
+		{ ONLY_VG_HEAD "id = \"lv\"\n" ONLY_VG_TAIL
+		  "contents = \"c\"\ndescription = \"plain\"\nhost = \"h\"\n", "plain" },
+		/* String after the parent section looks like its end. */
+		{ ONLY_VG_HEAD "id = \"lv\"\n" ONLY_VG_TAIL
+		  "contents = \"c\"\ndescription = \"a\n}\n b\"\nhost = \"h\"\n", "a\n}\n b" },
+		/* Same, and the rest of the string reads as a comment. */
+		{ ONLY_VG_HEAD "id = \"lv\"\n" ONLY_VG_TAIL
+		  "contents = \"c\"\ndescription = \"a\n}\n#\"\nhost = \"h\"\n", "a\n}\n#" },
+		/* Braces in strings and comments of the skipped part. */
+		{ ONLY_VG_HEAD "id = \"\n}\n\"\ntags = [\"{\", '}']\n# }\n" ONLY_VG_TAIL
+		  "contents = \"c\"\ndescription = \"plain\"\nhost = \"h\"\n", "plain" },
+		/* Parent section is not closed, only a string looks like its end. */
+		{ ONLY_VG_HEAD "id = \"lv\"\n}\n}\n"
+		  "contents = \"c\"\ndescription = \"a\n}\n b\"\nhost = \"h\"\n", NULL },
+	};
+	struct dm_config_tree *tree;
+	unsigned i;
+	int r;
+
+	for (i = 0; i < DM_ARRAY_SIZE(cases); i++) {
+		tree = dm_config_create();
+		T_ASSERT(tree);
+		r = dm_config_parse_only_section(tree, cases[i].text,
+						 cases[i].text + strlen(cases[i].text),
+						 "physical_volumes");
+		T_ASSERT_EQUAL(r, cases[i].desc ? 1 : 0);
+		if (r) {
+			T_ASSERT(dm_config_has_node(tree->root, "vg/physical_volumes/pv0/id"));
+			T_ASSERT(!dm_config_has_node(tree->root, "vg/logical_volumes"));
+			T_ASSERT(!strcmp(dm_config_find_str(tree->root, "contents", ""), "c"));
+			T_ASSERT(!strcmp(dm_config_find_str(tree->root, "description", ""),
+					 cases[i].desc));
+			T_ASSERT(!strcmp(dm_config_find_str(tree->root, "host", ""), "h"));
+		}
+		dm_config_destroy(tree);
+	}
+}
+
 #define T(path, desc, fn) register_test(ts, "/metadata/config/" path, desc, fn)
 
 void config_tests(struct dm_list *all_tests)
@@ -606,6 +674,8 @@ void config_tests(struct dm_list *all_tests)
 	T("comment-lines", "line numbering across comments", test_comment_line_numbers);
 	T("comment-nul", "a NUL ends the parse, even inside a comment", test_nul_ends_parse);
 	T("value-and-section", "a value and a section of the same name", test_value_and_section);
+	T("only-section-end", "parent section end when parsing only one section",
+	  test_only_section_end);
 	T("clone", "duplicating a config tree", test_clone);
 	T("cascade", "cascade", test_cascade);
 	T("filtered-sanlock", "filtered parse keeping a section", test_filtered_sanlock);
