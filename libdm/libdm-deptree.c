@@ -2089,6 +2089,8 @@ static int _rename_conflict_exists(struct dm_tree_node *parent,
 	return 0;
 }
 
+static int _dm_tree_wait_and_revert_activated(struct dm_tree_node *dnode);
+
 /*
  * Reactivation of sibling nodes
  *
@@ -2143,6 +2145,15 @@ static int _reactivate_siblings(struct dm_tree_node *dnode,
 			log_error("Failed to resume %s (" FMTu32
 				  ":" FMTu32 ").", child->name,
 				  child->info.major, child->info.minor);
+			/*
+			 * Never leave a device created by this tree suspended.
+			 * Reverted siblings are gone, so stop here.
+			 */
+			if (child->activated) {
+				if (!_dm_tree_wait_and_revert_activated(&child->dtree->root))
+					stack;
+				return 0;
+			}
 			r = 0;
 			continue;
 		}
@@ -2231,6 +2242,16 @@ int dm_tree_activate_children(struct dm_tree_node *dnode,
 					  child->props.read_ahead, child->props.read_ahead_flags,
 					  &child->info, &child->dtree->cookie, child->udev_flags, child->info.suspended)) {
 				log_error("Unable to resume %s.", _node_name(child));
+				/*
+				 * A device created by this tree that cannot be resumed
+				 * stays suspended and blocks anyone reading it, so try
+				 * to remove it together with other created devices.
+				 * Revert from the root node, since devices above
+				 * already have tables loaded that are using it.
+				 */
+				if (child->activated &&
+				    !_dm_tree_wait_and_revert_activated(&child->dtree->root))
+					stack;
 				r = 0;
 				continue;
 			}
@@ -3401,6 +3422,18 @@ out:
 	return r;
 }
 
+/* Is the node used by another node created during preload? */
+static int _used_by_activated(const struct dm_tree_node *dnode)
+{
+	const struct dm_tree_link *dlink;
+
+	dm_list_iterate_items(dlink, &dnode->used_by)
+		if (dlink->node->activated)
+			return 1;
+
+	return 0;
+}
+
 /* Try to deactivate only nodes created during preload. */
 static int _dm_tree_revert_activated(struct dm_tree_node *dnode)
 {
@@ -3408,6 +3441,13 @@ static int _dm_tree_revert_activated(struct dm_tree_node *dnode)
 	struct dm_tree_node *child;
 
 	while ((child = dm_tree_next_child(&handle, dnode, 0))) {
+		/*
+		 * Device still used by another created device cannot be removed
+		 * yet, it is reverted when reached again from its last user.
+		 */
+		if (child->activated && _used_by_activated(child))
+			continue;
+
 		if (child->activated) {
 			if (child->callback) {
 				log_debug_activation("Dropping callback for %s.", _node_name(child));
@@ -3421,6 +3461,10 @@ static int _dm_tree_revert_activated(struct dm_tree_node *dnode)
 				log_debug_activation("Unable to deactivate %s.", _node_name(child));
 				return 0;
 			}
+
+			/* Device suspended by this tree is gone without being resumed. */
+			if (child->info.suspended)
+				dec_suspended();
 
 			/*
 			 * Device is gone and kernel may reuse its device number
