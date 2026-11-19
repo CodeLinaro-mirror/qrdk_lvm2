@@ -4250,12 +4250,12 @@ bad:
  * on the way out rather than a pool with a rollback discipline to maintain.
  */
 static int _stats_group_check_overlap(const struct dm_stats *dms,
-				      dm_bitset_t regions, int count)
+				      dm_bitset_t regions)
 {
 	struct dm_list ext_list = DM_LIST_HEAD_INIT(ext_list);
 	struct _extent *ext, *tmp, *next, *map = NULL;
 	size_t map_size = (dms->max_region + 1) * sizeof(*map);
-	int i = 0, id, overlap, merged;
+	int i, count = 0, id, overlap, merged;
 
 	map = dm_malloc(map_size);
 	if (!map) {
@@ -4266,15 +4266,15 @@ static int _stats_group_check_overlap(const struct dm_stats *dms,
 	/* build a table of extents in order of region_id */
 	for (id = dm_bit_get_first(regions); id >= 0;
 	     id = dm_bit_get_next(regions, id)) {
-		dm_list_init(&map[i].list);
-		map[i].id = id;
-		map[i].start = dms->regions[id].start;
-		map[i].len = dms->regions[id].len;
-		i++;
+		dm_list_init(&map[count].list);
+		map[count].id = id;
+		map[count].start = dms->regions[id].start;
+		map[count].len = dms->regions[id].len;
+		count++;
 	}
 
 	/* A single region cannot overlap itself. */
-	if (i == 1) {
+	if (count == 1) {
 		dm_free(map);
 		return 1;
 	}
@@ -4386,7 +4386,7 @@ int dm_stats_create_group(struct dm_stats *dms, const char *members,
 		log_warn("WARNING: Grouping regions with different clock resolution: "
 			 "precision may be lost.");
 
-	if (!_stats_group_check_overlap(dms, regions, count))
+	if (!_stats_group_check_overlap(dms, regions))
 		log_very_verbose("Creating group with overlapping regions.");
 
 	if (!_stats_create_group(dms, regions, alias, group_id))
@@ -4578,10 +4578,11 @@ static int _stats_group_file_regions(struct dm_stats *dms, uint64_t *region_ids,
 		goto_bad;
 
 	/*
-	 * overlaps should not be possible: overlapping file extents
-	 * returned by FIEMAP imply a kernel bug or a corrupt fs.
+	 * Extents of a file may share physical blocks (reflink, dedupe):
+	 * region_ids may then hold the same ID more than once, so count
+	 * is not the number of group members.
 	 */
-	if (!_stats_group_check_overlap(dms, regions, count))
+	if (!_stats_group_check_overlap(dms, regions))
 		log_very_verbose("Creating group with overlapping regions.");
 
 	if (!_stats_create_group(dms, regions, alias, &group_id))
