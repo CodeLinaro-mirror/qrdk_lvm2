@@ -101,9 +101,17 @@ void *dm_pool_alloc_aligned(struct dm_pool *p, size_t s, unsigned alignment)
 		_align_chunk(c, alignment);
 
 	/* have we got room ? */
-	if (!c || (c->begin > c->end) || ((c->end - c->begin) < (int) s)) {
+	if (!c || (c->begin > c->end) || ((size_t) (c->end - c->begin) < s)) {
 		/* allocate new chunk */
 		size_t needed = s + alignment + sizeof(struct chunk);
+
+		/* A wrapped size must not reach _new_chunk(). */
+		if (needed < s) {
+			log_error("Pool allocation of %" PRIsize_t
+				  " bytes is too large.", s);
+			return NULL;
+		}
+
 		c = _new_chunk(p, (needed > p->chunk_size) ?
 			       needed : p->chunk_size);
 
@@ -178,14 +186,22 @@ int dm_pool_begin_object(struct dm_pool *p, size_t hint)
 	if (c)
 		_align_chunk(c, align);
 
-	if (!c || (c->begin > c->end) || ((c->end - c->begin) < (int) hint)) {
+	if (!c || (c->begin > c->end) || ((size_t) (c->end - c->begin) < hint)) {
 		/* allocate a new chunk */
-		c = _new_chunk(p,
-			       hint > (p->chunk_size - sizeof(struct chunk)) ?
-			       hint + sizeof(struct chunk) + align :
-			       p->chunk_size);
+		size_t needed = p->chunk_size;
 
-		if (!c)
+		if (hint > (p->chunk_size - sizeof(struct chunk))) {
+			needed = hint + sizeof(struct chunk) + align;
+
+			/* A wrapped size must not reach _new_chunk(). */
+			if (needed < hint) {
+				log_error("Pool object of %" PRIsize_t
+					  " bytes is too large.", hint);
+				return 0;
+			}
+		}
+
+		if (!(c = _new_chunk(p, needed)))
 			return 0;
 
 		_align_chunk(c, align);
@@ -201,10 +217,20 @@ int dm_pool_grow_object(struct dm_pool *p, const void *extra, size_t delta)
 	if (!delta)
 		delta = strlen(extra);
 
-	if ((c->end - (c->begin + p->object_len)) < (int) delta) {
+	if ((c->begin + p->object_len > c->end) ||
+	    ((size_t) (c->end - (c->begin + p->object_len)) < delta)) {
 		/* move into a new chunk */
-		if (p->object_len + delta > (p->chunk_size / 2))
-			nc = _new_chunk(p, (p->object_len + delta) * 2);
+		size_t needed = p->object_len + delta;
+
+		/* A wrapped size must not reach _new_chunk(). */
+		if ((needed < delta) || (needed > (SIZE_MAX / 2))) {
+			log_error("Pool object of %" PRIsize_t
+				  " bytes is too large.", delta);
+			return 0;
+		}
+
+		if (needed > (p->chunk_size / 2))
+			nc = _new_chunk(p, needed * 2);
 		else
 			nc = _new_chunk(p, p->chunk_size);
 
@@ -266,8 +292,15 @@ static struct chunk *_new_chunk(struct dm_pool *p, size_t s)
 {
 	struct chunk *c;
 
+	/* A chunk smaller than its own header would end before it begins. */
+	if (s < sizeof(struct chunk)) {
+		log_error(INTERNAL_ERROR "Chunk size %" PRIsize_t
+			  " is too small.", s);
+		return NULL;
+	}
+
 	if (p->spare_chunk &&
-	    ((p->spare_chunk->end - p->spare_chunk->begin) >= (ptrdiff_t)s)) {
+	    ((size_t) (p->spare_chunk->end - p->spare_chunk->begin) >= s)) {
 		/* reuse old chunk */
 		c = p->spare_chunk;
 		p->spare_chunk = 0;
