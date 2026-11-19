@@ -522,6 +522,10 @@ int dm_get_status_cache(struct dm_pool *mem, const char *params,
 	/* Read in core_args. */
 	if (sscanf(p, "%d ", &s->core_argc) != 1)
 		goto bad;
+	/* Each counted arg needs its own field in the status */
+	if ((s->core_argc < 0) ||
+	    ((unsigned) s->core_argc >= _count_fields(p)))
+		goto bad;
 	if ((s->core_argc > 0) &&
 	    (!(s->core_argv = dm_pool_zalloc(mem, sizeof(char *) * s->core_argc)) ||
 	     !(p = _skip_fields(p, 1)) ||
@@ -543,6 +547,11 @@ int dm_get_status_cache(struct dm_pool *mem, const char *params,
 	dm_strncpy(s->policy_name, pp, i);
 
 	if (sscanf(p, "%d", &s->policy_argc) != 1)
+		goto bad;
+
+	/* Each counted arg needs its own field in the status */
+	if ((s->policy_argc < 0) ||
+	    ((unsigned) s->policy_argc >= _count_fields(p)))
 		goto bad;
 
 	if (s->policy_argc &&
