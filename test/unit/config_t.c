@@ -531,6 +531,65 @@ static void test_filtered_stop_no_trailing_newline(void *fixture)
 	dm_config_destroy(cft);
 }
 
+/*
+ * A backup file has the header fields and the VG section on the same level,
+ * so a VG may be named like one of the fields.  The reader of the tree takes
+ * the first top-level node without a value as the VG: a value and a section
+ * of the same name must stay two nodes.
+ */
+static void test_value_and_section(void *fixture)
+{
+	static const char * const cases[] = {
+		/* backup file: header first */
+		"contents = \"Text Format Volume Group\"\n"
+		"description = \"vgcfgbackup\"\n"
+		"description {\n"
+		"    seqno = 7\n"
+		"}\n",
+		/* metadata area: VG first */
+		"description {\n"
+		"    seqno = 7\n"
+		"}\n"
+		"contents = \"Text Format Volume Group\"\n"
+		"description = \"vgcfgbackup\"\n",
+		/* section given as a path in the key */
+		"description = \"vgcfgbackup\"\n"
+		"description/seqno = 7\n",
+	};
+	struct dm_config_tree *tree;
+	const struct dm_config_node *n, *vgn;
+	const char *str;
+	unsigned i;
+
+	for (i = 0; i < DM_ARRAY_SIZE(cases); i++) {
+		tree = dm_config_from_string(cases[i]);
+		T_ASSERT(tree);
+
+		str = NULL;
+		vgn = NULL;
+		for (n = tree->root; n; n = n->sib) {
+			T_ASSERT(!n->v || !n->child);
+			if (strcmp(n->key, "description"))
+				continue;
+			if (n->v) {
+				T_ASSERT(!str);
+				T_ASSERT(n->v->type == DM_CFG_STRING);
+				str = n->v->v.str;
+			} else {
+				T_ASSERT(!vgn);
+				vgn = n;
+			}
+		}
+
+		T_ASSERT(str && !strcmp(str, "vgcfgbackup"));
+		T_ASSERT(vgn);
+		T_ASSERT(dm_config_find_int(vgn->child, "seqno", 0) == 7);
+		T_ASSERT(dm_config_find_int(tree->root, "description/seqno", 0) == 7);
+
+		dm_config_destroy(tree);
+	}
+}
+
 #define T(path, desc, fn) register_test(ts, "/metadata/config/" path, desc, fn)
 
 void config_tests(struct dm_list *all_tests)
@@ -546,6 +605,7 @@ void config_tests(struct dm_list *all_tests)
 	T("comments", "comment and end-of-buffer handling", test_comments);
 	T("comment-lines", "line numbering across comments", test_comment_line_numbers);
 	T("comment-nul", "a NUL ends the parse, even inside a comment", test_nul_ends_parse);
+	T("value-and-section", "a value and a section of the same name", test_value_and_section);
 	T("clone", "duplicating a config tree", test_clone);
 	T("cascade", "cascade", test_cascade);
 	T("filtered-sanlock", "filtered parse keeping a section", test_filtered_sanlock);
