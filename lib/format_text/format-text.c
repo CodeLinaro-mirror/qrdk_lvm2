@@ -1678,11 +1678,29 @@ static int _write_single_mda(struct metadata_area *mda, void *baton)
 	 * no reference to the metadata and the VG is not found any more.
 	 * A new or moved metadata area has been zeroed and has no magic,
 	 * so it gets a fresh header as before.
+	 *
+	 * An orphan PV that is being added to a VG (vgcreate, vgextend) is
+	 * no longer an orphan here, but its mda header holds no committed
+	 * metadata: slot0 has no offset or is ignored, which is what made
+	 * label scan see the PV as an orphan.  There is nothing to keep,
+	 * and the header was written by whoever labelled the device, so it
+	 * gets a fresh header too. If a committed slot exists but the size
+	 * disagrees with the PV header, refuse the rewrite rather than lose
+	 * the committed metadata or write using the mismatched size.
 	 */
 	if (!is_orphan(p->pv) &&
 	    dev_read_bytes(mdac->area.dev, mdac->area.start, MDA_HEADER_SIZE, mdah) &&
 	    !memcmp(mdah->magic, FMTT_MAGIC, sizeof(mdah->magic)) &&
-	    raw_parse_mda_header(mdah, &mdac->area, 0, &bad_fields)) {
+	    raw_parse_mda_header(mdah, &mdac->area, 0, &bad_fields) &&
+	    mdah->raw_locns[0].offset && !_rlocn_is_ignored(mdah->raw_locns)) {
+		if (mdah->size != mdac->area.size) {
+			log_error("Cannot rewrite metadata area header on %s at " FMTu64
+				  ": header size " FMTu64 " differs from PV label size " FMTu64 ".",
+				  dev_name(mdac->area.dev), mdac->area.start,
+				  mdah->size, mdac->area.size);
+			return 0;
+		}
+
 		log_debug_metadata("Keeping existing mda header on %s at %llu.",
 				   dev_name(mdac->area.dev),
 				   (unsigned long long)mdac->area.start);
