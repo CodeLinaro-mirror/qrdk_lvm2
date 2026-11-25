@@ -51,7 +51,9 @@
 # The size and the status cannot be read in one go, so a sample tells the
 # two cases apart by the device count of the table that answered it: only
 # the table with the added stripes reports the new count, and only that
-# table is the live one.
+# table is the live one.  A size read can still land between the table
+# swap and raid_preresume(), where the grown size comes next to that same
+# count, so an end is only taken once the following sample confirms it.
 #
 # Slowing the reshape down with dm-delay
 # --------------------------------------
@@ -287,7 +289,8 @@ function _check_size
 # second reading is reused as the first one of the next poll.
 #
 # A grown size is the end of the reshape only once the table with the added
-# stripes is live - the header says why a reload exposes its size first.
+# stripes is live and the next sample still reports that - the header says
+# why a reload can expose the grown size next to the new count.
 #
 # Returns 0 when the held size is confirmed, 1 when it violates the
 # contract, 2 when the reshape ended before a running one could be sampled
@@ -307,9 +310,11 @@ function _check_size_hold
 	local status
 	local grown
 	local live
+	local end_seen
 	local i
 
 	action=$(get dm_status_raid "$vg/$lv" action)
+	end_seen=0
 
 	for (( i = 0; i < POLL_COUNT; i++ ))
 	do
@@ -335,10 +340,15 @@ function _check_size_hold
 
 		# The reshape ended once nothing reports it any more, the size grew
 		# and the live table is the one with the added stripes.  A reload
-		# exposes its size before its table is live, so that is no end.
+		# can still expose the grown size here before raid_preresume()
+		# puts the running array's size back, so the next sample has to
+		# confirm the end.
 		if [ "$grown" = 1 ] && [ "$live" = 1 ] &&
 		   [ "$action" = idle ] && [ "$action2" = idle ]; then
-			return 2
+			[ "$end_seen" = 1 ] && return 2
+			end_seen=1
+		else
+			end_seen=0
 		fi
 
 		action=$action2
