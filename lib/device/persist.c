@@ -1373,7 +1373,7 @@ int persist_key_update(struct cmd_context *cmd, struct volume_group *vg, uint32_
 		return 1;
 	}
 
-	if (dm_snprintf(new_key_buf, PR_KEY_BUF_SIZE-1, "0x100000%06x%04x", want_gen, (unsigned) local_host_id) != 18) {
+	if (dm_snprintf(new_key_buf, sizeof(new_key_buf), "0x100000%06x%04x", want_gen, (unsigned) local_host_id) != 18) {
 		log_error("Failed to format key string for host_id %d gen %u.", local_host_id, want_gen);
 		return 0;
 	}
@@ -2210,12 +2210,12 @@ int persist_vgcreate_update(struct cmd_context *cmd, struct volume_group *vg, ui
 			log_error("Failed to parse local key %s.", local_key);
 			return 0;
 		}
-		if (dm_snprintf(our_key_buf_stop, PR_KEY_BUF_SIZE-1, "0x%llx",
+		if (dm_snprintf(our_key_buf_stop, sizeof(our_key_buf_stop), "0x%llx",
 				(unsigned long long) our_key_val_stop) < 0)
 			return_0;
 	} else if (local_host_id) {
 		/* The key used in persist_vgcreate_begin did not include gen 1. */
-		if (dm_snprintf(our_key_buf_stop, PR_KEY_BUF_SIZE-1, "0x100000000000%04x", (unsigned) local_host_id) != 18) {
+		if (dm_snprintf(our_key_buf_stop, sizeof(our_key_buf_stop), "0x100000000000%04x", (unsigned) local_host_id) != 18) {
 			log_error("Failed to format key string for host_id %d.", local_host_id);
 			return 0;
 		}
@@ -2420,7 +2420,7 @@ int persist_start(struct cmd_context *cmd, struct volume_group *vg,
 			log_error("Invalid removekey value: %s.", remkey);
 			return 0;
 		}
-		if (dm_snprintf(rem_key_buf, PR_KEY_BUF_SIZE-1, "0x%llx",
+		if (dm_snprintf(rem_key_buf, sizeof(rem_key_buf), "0x%llx",
 				(unsigned long long) rem_key_val) < 0)
 			return_0;
 	}
@@ -2647,7 +2647,7 @@ int persist_remove(struct cmd_context *cmd, struct volume_group *vg, const char 
 		return 0;
 	}
 
-	if (dm_snprintf(rem_key_buf, PR_KEY_BUF_SIZE-1, "0x%llx",
+	if (dm_snprintf(rem_key_buf, sizeof(rem_key_buf), "0x%llx",
 			(unsigned long long) rem_key_val) < 0)
 		return_0;
 
