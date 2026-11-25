@@ -1911,7 +1911,7 @@ static int _vgchange_setpersist_single(struct cmd_context *cmd, const char *vg_n
 	if (!setpersist_arg_flags(arg_str_value(cmd, setpersist_ARG, NULL), &set_flags))
 		return_ECMD_FAILED;
 
-	on = (set_flags & (SETPR_Y | SETPR_REQUIRE | SETPR_AUTOSTART)) ? 1 : 0;
+	on = (set_flags & SETPR_ON_MASK) ? 1 : 0;
 
 	if (on) {
 		local_key = (char *)find_config_tree_str(cmd, local_pr_key_CFG, NULL);

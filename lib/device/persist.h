@@ -39,6 +39,20 @@
 #define SETPR_NOPTPL		0x00000080
 #define MAX_SETPR_ARGS		8
 
+/*
+ * setpersist flags that enable PR for the VG: y, require, autostart.
+ * (ptpl alone does not enable PR; it only sets the behavior of
+ * persisting reservations through power loss.)
+ */
+#define SETPR_ON_MASK		(SETPR_Y | SETPR_REQUIRE | SETPR_AUTOSTART)
+
+/*
+ * setpersist flags that require the host PR policy to allow PR: any flag
+ * that enables PR, and ptpl, which does not enable PR but still configures
+ * the VG to persist reservations.
+ */
+#define SETPR_POLICY_MASK	(SETPR_ON_MASK | SETPR_PTPL)
+
 int persist_check(struct cmd_context *cmd, struct volume_group *vg);
 
 int persist_read(struct cmd_context *cmd, struct volume_group *vg);
