@@ -20,6 +20,6 @@
 const char **cmdargv_ctr(const struct lvmpolld_lv *pdlv, const char *lvm_binary, unsigned abort_polling, unsigned handle_missing_pvs, const char *log_config);
 const char **cmdenvp_ctr(const struct lvmpolld_lv *pdlv);
 
-const char *polling_op(enum poll_type);
+const char *polling_op(enum poll_type type);
 
 #endif /* LVM_LVMPOLLD_CMD_UTILS_H */

@@ -49,7 +49,7 @@ struct lvmpolld_state {
 	struct lvmpolld_store *id_to_pdlv_poll;
 };
 
-static pthread_key_t key;
+static pthread_key_t _thread_data_key;
 
 static const char *_strerror_r(int errnum, struct lvmpolld_thread_data *data)
 {
@@ -93,7 +93,7 @@ static int _init(struct daemon_state *s)
 	if (!daemon_log_parse(ls->log, DAEMON_LOG_OUTLET_STDERR, ls->log_config, 1))
 		return 0;
 
-	if (pthread_key_create(&key, lvmpolld_thread_data_destroy)) {
+	if (pthread_key_create(&_thread_data_key, lvmpolld_thread_data_destroy)) {
 		FATAL(ls, "%s: %s", PD_LOG_PREFIX, "Failed to create pthread key");
 		return 0;
 	}
@@ -190,7 +190,7 @@ static int _fini(struct daemon_state *s)
 	pdst_destroy(ls->id_to_pdlv_poll);
 	pdst_destroy(ls->id_to_pdlv_abort);
 out:
-	pthread_key_delete(key);
+	pthread_key_delete(_thread_data_key);
 
 	return 1;
 }
@@ -387,7 +387,7 @@ static void *fork_and_poll(void *args)
 
 	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &state);
 	data = lvmpolld_thread_data_constructor(pdlv);
-	pthread_setspecific(key, data);
+	pthread_setspecific(_thread_data_key, data);
 	pthread_setcancelstate(state, &state);
 
 	if (!data) {
@@ -481,7 +481,7 @@ err:
 
 	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &state);
 	lvmpolld_thread_data_destroy(data);
-	pthread_setspecific(key, NULL);
+	pthread_setspecific(_thread_data_key, NULL);
 	pthread_setcancelstate(state, &state);
 
 	update_idle_state(ls);
