@@ -1667,6 +1667,15 @@ struct cmd_context *create_toolcontext(const char *system_dir,
 #ifdef M_MMAP_MAX
 	mallopt(M_MMAP_MAX, 0);
 #endif
+#ifdef M_TRIM_THRESHOLD
+	/*
+	 * Do not let the heap shrink: with mmap disabled above, the memory
+	 * reserved in memlock.c is the top chunk of the arena, and trimming
+	 * it would return the reserve to the kernel as soon as it is freed,
+	 * before it can be locked and reused while devices are suspended.
+	 */
+	mallopt(M_TRIM_THRESHOLD, -1);
+#endif
 
 	if (!setlocale(LC_ALL, ""))
 		log_very_verbose("setlocale failed");
