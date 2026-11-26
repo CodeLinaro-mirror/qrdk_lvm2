@@ -165,6 +165,9 @@ static int _read_flag_config(const struct dm_config_node *n, uint64_t *status, e
 
 static int _read_str_list(struct dm_pool *mem, struct dm_list *list, const struct dm_config_value *cv)
 {
+	if (!cv)
+		return_0;
+
 	if (cv->type == DM_CFG_EMPTY_ARRAY)
 		return 1;
 

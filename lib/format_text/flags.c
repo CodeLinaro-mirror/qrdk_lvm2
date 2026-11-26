@@ -184,6 +184,9 @@ int read_flags(uint64_t *status, enum pv_vg_lv_e type, int mask, const struct dm
 	if (!(flags = _get_flags(type)))
 		return_0;
 
+	if (!cv)
+		return_0;
+
 	if (cv->type == DM_CFG_EMPTY_ARRAY)
 		goto out;
 
