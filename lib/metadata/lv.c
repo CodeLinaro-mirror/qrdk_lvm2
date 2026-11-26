@@ -1013,6 +1013,12 @@ static char *_do_lv_move_pv_dup(struct dm_pool *mem, const struct logical_volume
 			} else /* Segment pvmove */
 				pvseg = seg_pvseg(seg, 0);
 
+			if (!pvseg) {
+				log_error(INTERNAL_ERROR
+					  "pvmove segment without a PV area.");
+				return NULL;
+			}
+
 			if (uuid)
 				return pv_uuid_dup(mem, pvseg->pv);
 
