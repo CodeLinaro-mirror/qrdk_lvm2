@@ -589,6 +589,13 @@ static void _lock_mem(struct cmd_context *cmd)
 		stack;
 }
 
+/*
+ * The lock and unlock passes are two samples of /proc/self/maps, so a
+ * mapping added in between makes the second one larger.  Allow four
+ * pages of that before an internal error.
+ */
+#define UNLOCK_SLACK (4 * lvm_getpagesize())
+
 static void _unlock_mem(struct cmd_context *cmd)
 {
 	size_t unlock_mstats = 0;
@@ -612,14 +619,15 @@ static void _unlock_mem(struct cmd_context *cmd)
 		free(_maps_buffer);
 		_maps_buffer = NULL;
 		if (_mstats < unlock_mstats) {
-			if ((_mstats + lvm_getpagesize()) < unlock_mstats)
+			if ((_mstats + UNLOCK_SLACK) < unlock_mstats)
 				log_warn(INTERNAL_ERROR
 					 "Reserved memory (%ld) not enough: used %ld. Increase activation/reserved_memory?",
 					 (long)_mstats, (long)unlock_mstats);
 			else
 				/* FIXME Believed due to incorrect use of yes_no_prompt while locks held */
-				log_debug_mem("Suppressed internal error: Maps lock %ld < unlock %ld, a one-page difference.",
-					      (long)_mstats, (long)unlock_mstats);
+				log_debug_mem("Suppressed internal error: Maps lock %ld < unlock %ld, within the %ld byte slack.",
+					      (long)_mstats, (long)unlock_mstats,
+					      (long)UNLOCK_SLACK);
 		}
 	}
 
