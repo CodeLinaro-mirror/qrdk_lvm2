@@ -293,7 +293,7 @@ struct lv_type {
 
 int define_commands(struct cmd_context *cmdtool, const char *run_name);
 unsigned command_id_to_enum(const char *str);
-const char *command_enum(unsigned command_enum);
+const char *command_enum(unsigned cmd_enum);
 void print_usage(struct command *cmd, int longhelp, int desc_first);
 void print_usage_common_cmd(const struct command_name *cname, struct command *cmd);
 void print_usage_common_lvm(const struct command_name *cname, struct command *cmd);

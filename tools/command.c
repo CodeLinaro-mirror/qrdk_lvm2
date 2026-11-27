@@ -327,12 +327,12 @@ unsigned command_id_to_enum(const char *str)
 	return CMD_NONE;
 }
 
-const char *command_enum(unsigned command_enum)
+const char *command_enum(unsigned cmd_enum)
 {
-	if (command_enum > CMD_COUNT)
+	if (cmd_enum > CMD_COUNT)
 		return "unknown";
 
-	return cmd_names[command_enum].name;
+	return cmd_names[cmd_enum].name;
 }
 
 /* "lv_is_prop" to is_prop_LVP */
