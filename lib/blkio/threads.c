@@ -352,7 +352,7 @@ static void _threads_reap_completed(struct threads_engine *e,
 	struct io_work *work;
 	struct blkio_rw_result rw;
 	struct dm_list *first;
-	int io_error;
+	int err;
 
 	while ((first = dm_list_first(&e->completed))) {
 		slot = dm_list_item(first, struct thread_slot);
@@ -364,9 +364,9 @@ static void _threads_reap_completed(struct threads_engine *e,
 		work = &slot->work;
 		rw.done = work->done;
 		rw.errnum = work->errnum;
-		io_error = blkio_completion_result(ioe, &work->io, &rw);
+		err = blkio_completion_result(ioe, &work->io, &rw);
 
-		fn(work->context, io_error);
+		fn(work->context, err);
 
 		/* Return to free list (main thread only, no lock needed) */
 		dm_list_add(&e->free_list, &slot->list);
