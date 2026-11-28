@@ -6991,6 +6991,7 @@ int lv_resize(struct cmd_context *cmd, struct logical_volume *lv,
 	int is_active = 0;
 	int activated = 0;
 	int activated_checksize = 0;
+	int lockd_transient_lv = 0;
 	int resize_fs = !strncmp(lp->fsopt, "resize", 6);
 	int status;
 	int ret = 0;
@@ -7259,14 +7260,13 @@ int lv_resize(struct cmd_context *cmd, struct logical_volume *lv,
 
 	/*
 	 * If the LV is locked due to being active, this lock call is a no-op.
-	 * Otherwise, this acquires a transient lock on the lv (not PERSISTENT)
-	 * FIXME: should probably use a persistent lock in case the command
-	 * crashes while the lv is active, in which case we'd want the active
-	 * lv to remain locked. This means then adding lockd_lv("un") at the
-	 * end.
+	 * Otherwise, this acquires a transient lock on the lv (not PERSISTENT).
 	 */
-	if (!lockd_lv_resize(cmd, lv_top, "ex", 0, lp))
-		return_0;
+	if (vg_is_shared(lv_top->vg) && !lv_is_lockd_sanlock_lv(lv_top)) {
+		if (!lockd_lv_resize(cmd, lv_top, "ex", 0, lp))
+			return_0;
+		lockd_transient_lv = 1;
+	}
 
 	/*
 	 * Active 'hidden' -tpool can be waiting for resize, but the pool LV
@@ -7282,11 +7282,11 @@ int lv_resize(struct cmd_context *cmd, struct logical_volume *lv,
 	       	if (!activation()) {
 			log_error("Cannot activate to resize %s without using device-mapper kernel driver.",
 				  display_lvname(lv_top));
-			return 0;
+			goto out;
 		}
 		if (!activate_lv_temporary(cmd, lv_top)) {
 			log_error("Failed to activate %s.", display_lvname(lv_top));
-			return 0;
+			goto out;
 		}
 		activated = 1;
 	}
@@ -7537,6 +7537,17 @@ int lv_resize(struct cmd_context *cmd, struct logical_volume *lv,
 		if (!deactivate_lv(cmd, lv_top))
 			log_warn("Problem deactivating %s.", display_lvname(lv_top));
 	}
+
+	/*
+	 * Unlock a transient LV lock acquired above.  If the LV lock is
+	 * persistent, then this transient unlock is ignored.  Transient
+	 * locks are often not explicitly unlocked like this, but rather
+	 * automatically unlocked by lvmlockd when the command connection
+	 * is closed.  In this case it's useful to avoid LV lock failures
+	 * needing retries, as a result of unlocking the VG before the LV.
+	 */
+	if (lockd_transient_lv && !lockd_lv(cmd, lv_top, "un", 0))
+		log_warn("WARNING: Failed to unlock %s after resize.", display_lvname(lv_top));
 
 	return ret;
 }
