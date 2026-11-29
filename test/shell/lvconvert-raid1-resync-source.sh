@@ -38,7 +38,7 @@ lvcreate --type raid1 -m 1 -aey --ignoremonitoring -l 2 -n "$lv1" \
 
 printf 'raid1-resync-data\n' > "$DM_DEV_DIR/$vg/$lv1"
 aux wait_raid_state "$vg" "$lv1" resync
-all_a_resync "$vg" "$lv1" "Before primary removal" || \
+all_a_resync "$vg" "$lv1" "Before primary removal" ||
 	skip "Did not observe an all-a RAID1 resync."
 
 if lvconvert --yes -m 0 "$vg/$lv1" "$dev1" >out 2>&1; then
@@ -48,7 +48,7 @@ fi
 cat out
 grep -F "Unable to remove primary RAID image while array resyncing." out
 
-all_a_resync "$vg" "$lv1" "Before secondary removal" || \
+all_a_resync "$vg" "$lv1" "Before secondary removal" ||
 	skip "Resync finished before secondary removal."
 lvconvert --yes -m 0 "$vg/$lv1" "$dev2"
 check lv_field "$vg/$lv1" segtype linear
