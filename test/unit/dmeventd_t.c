@@ -23,7 +23,7 @@
  */
 int dmeventd_main_unused(int argc, char *argv[]);
 #define main dmeventd_main_unused
-#include "../daemons/dmeventd/dmeventd.c"
+#include "daemons/dmeventd/dmeventd.c"
 #undef main
 
 #include <arpa/inet.h>
