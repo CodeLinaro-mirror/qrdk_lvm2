@@ -165,7 +165,7 @@ validate_override LVM_LVMPOLLD_SOCKET socket
 LVM=${LVM_BINARY:-lvm}
 DMSETUP=${DMSETUP_BINARY:-dmsetup}
 LVMLOCKCTL=${LVMLOCKCTL_BINARY:-lvmlockctl}
-LVMPOLLD_SOCKET=${LVM_LVMPOLLD_SOCKET:-/var/run/lvm/lvmpolld.socket}
+LVMPOLLD_SOCKET=${LVM_LVMPOLLD_SOCKET:-@DEFAULT_RUN_DIR@/lvmpolld.socket}
 
 "$DMSETUP" version >/dev/null 2>&1 || DMSETUP=:
 "$LVM" version >/dev/null 2>&1 || die 2 "Could not run lvm binary \"$LVM\"."
@@ -346,10 +346,10 @@ collect "$dir/ps_info" "$PS" alx
 myecho "Gathering console messages..."
 collect "$dir/messages" "$TAIL" -n 75 /var/log/messages
 
-myecho "Gathering /etc/lvm info..."
-collect "$dir/etc_lvm_listing" "$LS" -laR /etc/lvm
+myecho "Gathering @DEFAULT_SYS_DIR@ info..."
+collect "$dir/etc_lvm_listing" "$LS" -laR @DEFAULT_SYS_DIR@
 # -RL: dereference symlinks to capture actual config content for debugging
-run "$CP" -RL --preserve=all /etc/lvm "$dir/lvm" 2>> "$log"
+run "$CP" -RL --preserve=all @DEFAULT_SYS_DIR@ "$dir/lvm" 2>> "$log"
 run "$LVM" dumpconfig --type diff --file "$dir/config_diff" 2>> "$log"
 run "$LVM" dumpconfig --type missing --file "$dir/config_missing" 2>> "$log"
 
