@@ -78,14 +78,12 @@ AC_PROG_GREP
 AC_PROG_EGREP
 AC_PROG_MAKE_SET
 AC_PROG_MKDIR_P
-AC_PROG_RANLIB
 AC_CHECK_TOOL([READELF], [readelf])
 AC_CHECK_TOOL(AR, ar)
 AC_PATH_TOOL(CFLOW_CMD, cflow)
 AC_PATH_TOOL(CPPCHECK_CMD, cppcheck)
 AC_PATH_TOOL(CSCOPE_CMD, cscope)
 AC_PATH_TOOL(CHMOD, chmod)
-AC_PATH_TOOL(WC, wc)
 AC_PATH_TOOL(SORT, sort)
 
 ################################################################################
@@ -1380,14 +1378,13 @@ AS_IF([test "$BUILD_LVMDBUSD" = "yes"], [
 	AM_PATH_PYTHON([3])
 	PYTHON3=$PYTHON
 	AS_IF([test -z "$PYTHON3"], [
-		AC_MSG_ERROR([python3 is required for --enable-python3_bindings or --enable-dbus-service but cannot be found])
+		AC_MSG_ERROR([python3 is required for --enable-dbus-service but cannot be found])
 	])
 	AC_PATH_TOOL(PYTHON3_CONFIG, python3-config)
 	AS_IF([test -z "$PYTHON3_CONFIG"], [
-		AC_MSG_ERROR([python3 headers are required for --enable-python3_bindings or --enable-dbus-service but cannot be found])
+		AC_MSG_ERROR([python3 headers are required for --enable-dbus-service but cannot be found])
 	])
 	PYTHON3DIR=$pythondir
-	AS_IF([test "$PYTHON3_BINDINGS" = "yes"], [PYTHON_BINDINGS="yes"])
 
 	# To get this macro, install autoconf-archive package then run autoreconf
 	AX_PYTHON_MODULE([pyudev], [Required], python3)
@@ -2115,8 +2112,6 @@ AC_SUBST(OCFDIR)
 AC_SUBST(ODIRECT)
 AC_SUBST(PKGCONFIG)
 AC_SUBST(PTHREAD_LIBS)
-AC_SUBST(PYTHON2)
-AC_SUBST(PYTHON2DIR)
 AC_SUBST(PYTHON3)
 AC_SUBST(PYTHON3DIR)
 AC_SUBST(RT_LIBS)
