@@ -302,7 +302,7 @@ cfg(devices_devicesfile_CFG, "devicesfile", devices_CFG_SECTION, CFG_DEFAULT_COM
 	"The --devicesfile option is intended for alternative devices files.\n")
 
 cfg(devices_devicesfile_backup_limit_CFG, "devicesfile_backup_limit", devices_CFG_SECTION, CFG_DEFAULT_COMMENTED, CFG_TYPE_INT, DEFAULT_DEVICESFILE_BACKUP_LIMIT, vsn(2, 3, 23), NULL, 0, NULL,
-	"The max number of backup files to keep in /etc/lvm/devices/backup.\n"
+	"The max number of backup files to keep in @DEFAULT_SYS_DIR@/devices/backup.\n"
 	"LVM creates a backup of the devices file each time a new\n"
 	"version is created, or each time a modification is detected.\n"
 	"When the max number of backups is reached, the oldest are\n"
@@ -1011,7 +1011,7 @@ cfg(backup_retain_days_CFG, "retain_days", backup_CFG_SECTION, CFG_DEFAULT_COMME
 	"Minimum number of days to keep archive files.\n")
 
 cfg(backup_config_file_backup_limit_CFG, "config_file_backup_limit", backup_CFG_SECTION, CFG_DEFAULT_COMMENTED, CFG_TYPE_INT, DEFAULT_CONFIG_FILE_BACKUP_LIMIT, vsn(2, 3, 35), NULL, 0, NULL,
-	"The max number of backup files to keep in /etc/lvm/old_conf.\n"
+	"The max number of backup files to keep in @DEFAULT_SYS_DIR@/old_conf.\n"
 	"LVM creates a backup of the config file each time\n"
 	"lvmconfig --edit modifies lvm.conf or lvmlocal.conf.\n"
 	"When the max number of backups is reached, the oldest are\n"

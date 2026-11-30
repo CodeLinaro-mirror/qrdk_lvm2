@@ -149,7 +149,7 @@ devices {
 	# devicesfile = "system.devices"
 
 	# Configuration option devices/devicesfile_backup_limit.
-	# The max number of backup files to keep in /etc/lvm/devices/backup.
+	# The max number of backup files to keep in @DEFAULT_SYS_DIR@/devices/backup.
 	# LVM creates a backup of the devices file each time a new
 	# version is created, or each time a modification is detected.
 	# When the max number of backups is reached, the oldest are
@@ -994,7 +994,7 @@ backup {
 	# retain_days = 30
 
 	# Configuration option backup/config_file_backup_limit.
-	# The max number of backup files to keep in /etc/lvm/old_conf.
+	# The max number of backup files to keep in @DEFAULT_SYS_DIR@/old_conf.
 	# LVM creates a backup of the config file each time
 	# lvmconfig --edit modifies lvm.conf or lvmlocal.conf.
 	# When the max number of backups is reached, the oldest are
