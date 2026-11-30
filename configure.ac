@@ -2226,6 +2226,8 @@ scripts/lvmlocks.service
 scripts/lvm2_monitoring_init_red_hat
 scripts/lvm2_monitoring_systemd_red_hat.service
 scripts/lvm2_tmpfiles_red_hat.conf
+scripts/lvm-devices-import.path
+scripts/lvm-devices-import.service
 scripts/lvmdump.sh
 scripts/Makefile
 test/Makefile

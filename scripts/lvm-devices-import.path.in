@@ -1,0 +1,12 @@
+[Unit]
+Description=lvm-devices-import to create system.devices
+ConditionPathExists=!@DEFAULT_SYS_DIR@/devices/system.devices
+
+# @DEFAULT_RUN_DIR@/lvm-devices-import created by vgchange -aay <rootvg>
+
+[Path]
+PathExists=@DEFAULT_RUN_DIR@/lvm-devices-import
+Unit=lvm-devices-import.service
+
+[Install]
+WantedBy=multi-user.target

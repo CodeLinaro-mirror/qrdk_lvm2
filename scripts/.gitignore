@@ -23,6 +23,8 @@ lvm2_monitoring_init_red_hat
 lvm2_monitoring_systemd_red_hat.service
 lvm2_pvscan_systemd_red_hat@.service
 lvm2_tmpfiles_red_hat.conf
+lvm-devices-import.path
+lvm-devices-import.service
 lvmdump.sh
 lvmlockd.service
 lvmlocks.service

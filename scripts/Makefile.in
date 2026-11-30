@@ -132,6 +132,8 @@ DISTCLEAN_TARGETS += \
 	com.redhat.lvmdbus1.service \
 	dm_event_systemd_red_hat.service \
 	dm_event_systemd_red_hat.socket \
+	lvm-devices-import.path \
+	lvm-devices-import.service \
 	lvmdump.sh \
 	lvm2-pvscan.service \
 	lvm2_cluster_activation_red_hat.sh \
