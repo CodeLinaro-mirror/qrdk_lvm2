@@ -3203,8 +3203,7 @@ static int _raid_reshape(struct logical_volume *lv,
 	r = 1;
 	/* FIXME force_repair ? _lv_cond_repair(lv) : 1; */
 out:
-	if (status)
-		dm_pool_destroy(status->mem);
+	dm_pool_destroy(status->mem);
 
 	return r;
 }
