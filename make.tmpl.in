@@ -40,7 +40,6 @@ ifeq ($(CC), cc)
   CC = @CC@
 endif
 
-RANLIB = @RANLIB@
 INSTALL = @INSTALL@
 MKDIR_P = @MKDIR_P@
 MSGFMT = @MSGFMT@
@@ -49,11 +48,9 @@ GENHTML = @GENHTML@
 LN_S = @LN_S@
 SED = @SED@
 CFLOW_CMD = @CFLOW_CMD@
-WC = @WC@
 CPPCHECK_CMD = @CPPCHECK_CMD@
 CSCOPE_CMD = @CSCOPE_CMD@
 CTAGS_CMD = @CTAGS_CMD@
-PYTHON2 = @PYTHON2@
 XGETTEXT_CMD = @XGETTEXT_CMD@
 AWK = @AWK@
 CHMOD = @CHMOD@
@@ -67,8 +64,8 @@ PYTHON3 = @PYTHON3@
 PYCOMPILE = $(top_srcdir)/autoconf/py-compile
 
 LIBS += @LIBS@ $(SELINUX_LIBS) $(UDEV_LIBS) $(RT_LIBS) $(M_LIBS)
-LVMLIBS = $(DMEVENT_LIBS) $(READLINE_LIBS) $(EDITLINE_LIBS) $(LIBSYSTEMD_LIBS)\
- $(BLKID_LIBS) $(LIBNVME_LIBS) $(AIO_LIBS) $(URING_LIBS) $(PTHREAD_LIBS) $(LIBS)
+LVMLIBS = $(DMEVENT_LIBS) $(READLINE_LIBS) $(EDITLINE_LIBS) $(LIBSYSTEMD_LIBS) \
+	$(BLKID_LIBS) $(LIBNVME_LIBS) $(AIO_LIBS) $(URING_LIBS) $(PTHREAD_LIBS) $(LIBS)
 # Extra libraries always linked with static binaries
 STATIC_LIBS = $(PTHREAD_LIBS) $(SELINUX_STATIC_LIBS) $(UDEV_STATIC_LIBS) $(BLKID_STATIC_LIBS) $(M_LIBS)
 DEFS += @DEFS@
@@ -93,8 +90,6 @@ LIB_SUFFIX = @LIB_SUFFIX@
 USE_TRACKING = @USE_TRACKING@
 
 DL_LIBS = @DL_LIBS@
-CPG_CFLAGS = @CPG_CFLAGS@
-CPG_LIBS = @CPG_LIBS@
 RT_LIBS = @RT_LIBS@
 M_LIBS = @M_LIBS@
 AIO_CFLAGS = @AIO_CFLAGS@
@@ -170,7 +165,7 @@ PYTHON_PREFIX = $(prefix)
 python3dir = @PYTHON3DIR@
 
 USRLIB_RELPATH = $(shell echo $(abspath $(usrlibdir) $(libdir)) | \
-  $(AWK) -f $(top_srcdir)/scripts/relpath.awk)
+	$(AWK) -f $(top_srcdir)/scripts/relpath.awk)
 
 SYSTEMD_GENERATOR_DIR = @systemdutildir@/system-generators
 DEFAULT_SYS_DIR = @DEFAULT_SYS_DIR@
@@ -238,45 +233,45 @@ INSTALL_SCRIPT = $(INSTALL) -p $(M_INSTALL_PROGRAM)
 .SUFFIXES: .c .cpp .d .o .so .a .po .pot .mo .dylib
 
 ifneq (,$(findstring gcc,$(notdir $(CC))))
-WFLAGS +=\
- -Wall\
- -Wcast-align\
- -Wfloat-equal\
- -Wformat-security\
- -Winline\
- -Wmissing-format-attribute\
- -Wmissing-include-dirs\
- -Wmissing-noreturn\
- -Wpointer-arith\
- -Wredundant-decls\
- -Wshadow\
- -Wundef\
- -Wwrite-strings
+WFLAGS += \
+	-Wall \
+	-Wcast-align \
+	-Wfloat-equal \
+	-Wformat-security \
+	-Winline \
+	-Wmissing-format-attribute \
+	-Wmissing-include-dirs \
+	-Wmissing-noreturn \
+	-Wpointer-arith \
+	-Wredundant-decls \
+	-Wshadow \
+	-Wundef \
+	-Wwrite-strings
 
-WCFLAGS +=\
- -Wmissing-declarations\
- -Wmissing-prototypes\
- -Wnested-externs\
- -Wold-style-definition\
- -Wstrict-prototypes\
- -Wuninitialized
+WCFLAGS += \
+	-Wmissing-declarations \
+	-Wmissing-prototypes \
+	-Wnested-externs \
+	-Wold-style-definition \
+	-Wstrict-prototypes \
+	-Wuninitialized
 
 ifeq ("@HAVE_WJUMP@", "yes")
 WCFLAGS += -Wjump-misses-init
 endif
 
 ifeq ("@HAVE_WCLOBBERED@", "yes")
-WFLAGS +=\
- -Wclobbered\
- -Wempty-body\
- -Wignored-qualifiers\
- -Wlogical-op\
- -Wtype-limits
+WFLAGS += \
+	-Wclobbered \
+	-Wempty-body \
+	-Wignored-qualifiers \
+	-Wlogical-op \
+	-Wtype-limits
 
-WCFLAGS +=\
- -Wmissing-parameter-type\
- -Wold-style-declaration\
- -Woverride-init
+WCFLAGS += \
+	-Wmissing-parameter-type \
+	-Wold-style-declaration \
+	-Woverride-init
 endif
 
 ifeq ("@HAVE_WSYNCNAND@", "yes")
@@ -363,7 +358,7 @@ endif
 #CFLAGS += -pg
 #LDFLAGS += -pg
 
-STRIP=
+STRIP =
 #STRIP = -s
 
 LVM_VERSION := $(shell cat $(top_srcdir)/VERSION)
@@ -377,7 +372,7 @@ INCLUDES += -I$(srcdir) -I$(top_srcdir) -I$(top_builddir)/include -include confi
 #VDO_INCLUDES=-I@VDO_INCLUDE@
 
 DEPS = $(top_builddir)/make.tmpl $(top_srcdir)/VERSION \
-       $(top_builddir)/Makefile Makefile
+	$(top_builddir)/Makefile Makefile
 
 OBJECTS = $(SOURCES:%.c=%.o) $(CXXSOURCES:%.cpp=%.o)
 POTFILES = $(SOURCES:%.c=%.pot) $(SOURCES2:%.c=%.pot)
@@ -475,24 +470,24 @@ CFLOW_REPORTS = $(foreach t,$(CFLOW_TARGETS),$(addprefix $(t).,cflow tree rxref 
 CLEAN_CFLOW += $(CFLOW_REPORTS) $(addsuffix .rtree,$(CFLOW_TARGETS))
 
 ifneq ("$(CFLOW_CMD)", "")
-CFLOW_FLAGS +=\
- --cpp="$(CC) -E $(INCLUDES) $(VALGRIND_CFLAGS) $(BLKID_CFLAGS) $(DEFS)" \
- --symbol _ISbit:wrapper \
- --symbol __asm__:wrapper \
- --symbol __attribute__:wrapper \
- --symbol __inline:=inline \
- --symbol __inline__:=inline \
- --symbol __const:type \
- --symbol __const__:wrapper \
- --symbol __extension__:wrapper \
- --symbol __leaf__:wrapper \
- --symbol __nonnull:wrapper \
- --symbol __nothrow__:wrapper \
- --symbol __pure__:wrapper \
- --symbol __REDIRECT:wrapper \
- --symbol __REDIRECT_NTH:wrapper \
- --symbol __restrict:=restrict \
- --symbol __wur:wrapper
+CFLOW_FLAGS += \
+	--cpp="$(CC) -E $(INCLUDES) $(VALGRIND_CFLAGS) $(BLKID_CFLAGS) $(DEFS)" \
+	--symbol _ISbit:wrapper \
+	--symbol __asm__:wrapper \
+	--symbol __attribute__:wrapper \
+	--symbol __inline:=inline \
+	--symbol __inline__:=inline \
+	--symbol __const:type \
+	--symbol __const__:wrapper \
+	--symbol __extension__:wrapper \
+	--symbol __leaf__:wrapper \
+	--symbol __nonnull:wrapper \
+	--symbol __nothrow__:wrapper \
+	--symbol __pure__:wrapper \
+	--symbol __REDIRECT:wrapper \
+	--symbol __REDIRECT_NTH:wrapper \
+	--symbol __restrict:=restrict \
+	--symbol __wur:wrapper
 
 # cflow hides symbols whose names begin with an underscore, and in LVM2 that
 # is every static helper, so a report follows the external call graph only.
@@ -514,15 +509,19 @@ CFLOW_LIB_TARGETS ?= $(CFLOW_TARGETS)
 
 define CFLOW_REPORT_RULES
 $(1).cflow: $(2)
-	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) $(CFLOW_DEPTH_FLAG) $(2)
+	$(SHOW) "    [CFLOW] $$@"
+	$(Q) $(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) $(CFLOW_DEPTH_FLAG) $(2)
 # The reverse tree explodes when the static helpers are followed, so keep it
 # on the external graph even when CFLOW_STATIC adds them.
 $(1).rxref: $(2)
-	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) -i ^_ -r --omit-arguments $(2)
+	$(SHOW) "    [CFLOW] $$@"
+	$(Q) $(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) -i ^_ -r --omit-arguments $(2)
 $(1).tree: $(2)
-	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) $(CFLOW_DEPTH_FLAG) --omit-arguments -T -b $(2)
+	$(SHOW) "    [CFLOW] $$@"
+	$(Q) $(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) $(CFLOW_DEPTH_FLAG) --omit-arguments -T -b $(2)
 $(1).xref: $(2)
-	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) --omit-arguments -x $(2)
+	$(SHOW) "    [CFLOW] $$@"
+	$(Q) $(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) --omit-arguments -x $(2)
 endef
 
 $(foreach t,$(CFLOW_TARGETS),$(eval $(call CFLOW_REPORT_RULES,$(t),$(CFLOW_SOURCES_$(t)))))
@@ -581,36 +580,36 @@ $(GCCANALYZE_TARGETS): %.analyze: %.c %.o
 
 .LIBPATTERNS = lib%.so lib%.a
 
-DEPFLAGS=-MT $@ -MMD -MP -MF $*.d
+DEPFLAGS = -MT $@ -MMD -MP -MF $*.d
 
 # still needed in 2018 for 32bit builds
-DEFS+=-D_FILE_OFFSET_BITS=64
+DEFS += -D_FILE_OFFSET_BITS=64
 
 %.o: %.c $(DEPS)
 	$(SHOW) "    [CC] $(<F)"
-	@mkdir -p $(@D)
+	$(Q) $(MKDIR_P) $(@D)
 	$(Q) $(CC) $(DEPFLAGS) -c $(INCLUDES) $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) $(DEFS) $(DEFS_$@) $(WFLAGS) $(WCFLAGS) $(CFLAGS) $(CFLAGS_$@) $(CPPFLAGS) $< -o $@
 
 %.o: %.cpp $(DEPS)
 	$(SHOW) "    [CXX] $(<F)"
-	@mkdir -p $(@D)
+	$(Q) $(MKDIR_P) $(@D)
 	$(Q) $(CXX) $(DEPFLAGS) -c $(INCLUDES) $(VALGRIND_CFLAGS) $(DEFS) $(DEFS_$@) $(WFLAGS) $(CXXFLAGS) $(CXXFLAGS_$@) $(CPPFLAGS) $< -o $@
 
 %.pot: %.c $(DEPS)
 	$(SHOW) "    [POT] $(<F)"
 	$(Q) $(MKDIR_P) $(@D)
-	$(Q) $(CC) -E $(INCLUDES) $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) -include $(top_builddir)/po/pogen.h $(DEFS) $(WFLAGS) $(CFLAGS) $(CPPFLAGS)  $< > $@
+	$(Q) $(CC) -E $(INCLUDES) $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) -include $(top_builddir)/po/pogen.h $(DEFS) $(WFLAGS) $(CFLAGS) $(CPPFLAGS) $< > $@
 
-ifneq (,$(LIB_SHARED))
+ifneq ("$(LIB_SHARED)", "")
 
 TARGETS += $(LIB_SHARED).$(LIB_VERSION)
 $(LIB_SHARED).$(LIB_VERSION): $(OBJECTS) $(LDDEPS)
-	$(SHOW) "    [CC] $@"
-ifeq ("@LIB_SUFFIX@","so")
+	$(SHOW) "    [LD] $@"
+ifeq ("@LIB_SUFFIX@", "so")
 	$(Q) $(CC) -shared -Wl,-soname,$(notdir $@) \
 		$(CFLAGS) $(LDFLAGS) $(CLDFLAGS) $(OBJECTS) $(LIBS) -o $@
 endif
-ifeq ("@LIB_SUFFIX@","dylib")
+ifeq ("@LIB_SUFFIX@", "dylib")
 	$(Q) $(CC) -dynamiclib -dylib_current_version,$(LIB_VERSION) \
 		$(CFLAGS) $(LDFLAGS) $(CLDFLAGS) $(OBJECTS) $(LIBS) -o $@
 endif
@@ -694,13 +693,14 @@ EXPORTED_SYMBOLS := $(wildcard $(srcdir)/.exported_symbols.Base $(srcdir)/.expor
 
 .export.sym: .exported_symbols_generated $(EXPORTED_SYMBOLS)
 ifeq (,$(firstword $(EXPORTED_SYMBOLS)))
-	$(Q) set -e; (echo "Base {"; echo "	global:";\
+	$(Q) set -e; \
+	(echo "Base {"; echo "	global:";\
 		 $(SED) "/^#/d;s/^/		/;s/$$/;/" $<;\
 		 echo "	local:"; echo "		*;";\
 		 echo "};";\
-		 ) > $@
+	 ) > $@
 else
-	$(Q) set -e;\
+	$(Q) set -e; \
 	SYMBOLS=$$($(SORT) $^); \
 	R=$$(printf '%s\n' "$$SYMBOLS" | $(GREP) -v "^#" | uniq -u);\
 	test -z "$$R" || { echo "Mismatch between symbols in shared library and lists in .exported_symbols.* files: $$R"; false; } ;\
@@ -715,13 +715,13 @@ else
 	done > $@
 endif
 
-ifeq ("$(USE_TRACKING)","yes")
+ifeq ("$(USE_TRACKING)", "yes")
 # Only goals that build nothing may skip the dependency files: check and
 # run-unit-test compile test binaries and must see header changes.
 MAKE_NODEPS_GOALS := cscope.out cflow clean distclean help tags
-MAKE_NEEDS_DEPS := $(filter-out $(MAKE_NODEPS_GOALS) lcov%,\
+MAKE_NEEDS_DEPS := $(filter-out $(MAKE_NODEPS_GOALS) lcov%, \
 	$(or $(MAKECMDGOALS),all))
-ifneq (,$(MAKE_NEEDS_DEPS))
+ifneq ("$(MAKE_NEEDS_DEPS)", "")
 .SECONDARY:
 # Note: no tabs before -include
     -include $(SOURCES:.c=.d) $(SOURCES2:.c=.d) $(CXXSOURCES:.cpp=.d)

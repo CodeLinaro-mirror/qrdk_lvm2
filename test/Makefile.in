@@ -38,13 +38,13 @@ ifneq ($(realpath $(srcdir)),$(realpath .))
 TEST_OUT_OF_TREE = yes
 endif
 
-ifneq (,$(TEST_OUT_OF_TREE))
+ifneq ("$(TEST_OUT_OF_TREE)", "")
 CLEAN_TARGETS += shell $(addprefix lib/,$(LIB_LVMLOCKD_CONF) $(LIB_MKE2FS_CONF))
 endif
 CLEAN_TARGETS += $(shell find -H lib -type l 2>/dev/null) \
 	$(CXXSOURCES:%.cpp=%.o) $(CXXSOURCES:%.cpp=%.d) $(CXXSOURCES:%.cpp=%.gcno) $(CXXSOURCES:%.cpp=%.gcda)
 
-CLEAN_TARGETS += .lib-dir-stamp .tests-stamp $(LIB) $(addprefix lib/,\
+CLEAN_TARGETS += .lib-dir-stamp .tests-stamp $(LIB) $(addprefix lib/, \
 	clvmd harness dmeventd dmsetup dmstats dmvdostats lvmpolld \
 	$(LVM_PROFILES) $(LVM_SCRIPTS) \
 	paths-installed paths-common)
@@ -76,22 +76,20 @@ VERBOSE ?= 0
 RUN := $(shell find -L $(srcdir) -regextype posix-egrep \( -path \*/shell/\*.sh -or -path \*/api/\*.sh -or -path \*/unit/\*.sh \) -and -regex "$(srcdir)/.*($(subst $(comma),|,$(T))).*" -and -not -regex "$(srcdir)/.*($(subst $(comma),|,$(S))).*" | $(SORT))
 
 ifeq ("@BUILD_DMEVENTD@", "yes")
-DMEVENTD_TOOLS :=\
- daemons/dmeventd/dmeventd
+DMEVENTD_TOOLS := daemons/dmeventd/dmeventd
 endif
 
 ifeq ("@BUILD_LVMPOLLD@", "yes")
 LVMPOLLD_NDEV_FLAVOUR = ,ndev-lvmpolld
 LVMPOLLD_UDEV_FLAVOUR = ,udev-lvmpolld
-LVMPOLLD_TOOLS :=\
- daemons/lvmpolld/lvmpolld
+LVMPOLLD_TOOLS := daemons/lvmpolld/lvmpolld
 endif
 
 ifeq ("@BUILD_LVMLOCKD@", "yes")
 LVMLOCKD_UDEV_FLAVOUR = ,udev-lvmlockd-test
-LVMLOCKD_TOOLS :=\
- daemons/lvmlockd/lvmlockd\
- daemons/lvmlockd/lvmlockctl
+LVMLOCKD_TOOLS := \
+	daemons/lvmlockd/lvmlockd \
+	daemons/lvmlockd/lvmlockctl
 endif
 
 ifeq ("@UDEV_SYNC@", "yes")
@@ -101,21 +99,24 @@ endif
 all: .tests-stamp
 
 help:
-	@echo -e "\nAvailable targets:"
+	@echo; echo "Available targets:"
 	@echo "  all			Default target, run check."
 	@echo "  check			Run all tests."
 	@echo "  check_system		Run all tests using udev."
 	@echo "  check_local		Run tests."
-	@echo "  check_lvmpolld 	Run tests with lvmpolld daemon."
+	@echo "  check_local_extended	Run tests including the extended ones."
+	@echo "  check_lvmpolld	Run tests with lvmpolld daemon."
 	@echo "  check_devicesfile	Run tests using a devices file."
-	@echo "  check_all_lvmpolld	Run all tests with lvmpolld daemon."
+	@echo "  check_lvmlockd_sanlock	Run tests with lvmlockd and sanlock."
+	@echo "  check_lvmlockd_dlm	Run tests with lvmlockd and dlm."
 	@echo "  check_lvmlockd_idm	Run tests with lvmlockd and idm."
 	@echo "  check_lvmlockd_test	Run tests with lvmlockd --test."
+	@echo "  check_scripts		Check the shell test scripts for quoting errors."
 	@echo "  check_cluster		Run cluster tests (G= or T=+C=)."
 	@echo "  run-unit-test		Run only unit tests (root not needed)."
 	@echo "  clean			Clean dir."
 	@echo "  help			Display callable targets."
-	@echo -e "\nSupported variables:"
+	@echo; echo "Supported variables:"
 	@echo "  LVM_TEST_AUX_TRACE	Set for verbose messages for aux scripts []."
 	@echo "  LVM_TEST_BACKING_DEVICE Set device used for testing (see also LVM_TEST_DIR)."
 	@echo "  LVM_TEST_MULTI_HOST	Set multiple hosts used for testing."
@@ -209,10 +210,12 @@ check_lvmlockd_test: .tests-stamp
 endif
 
 check_scripts:
-	$(srcdir)/lib/check_scripts.sh $(srcdir)/shell
+	$(SHOW) "    [TEST] scripts"
+	$(Q) $(srcdir)/lib/check_scripts.sh $(srcdir)/shell
 
 check_cluster:
-	@if [ -n "$(G)" ]; then \
+	$(SHOW) "    [CLUSTER] lvmtest"
+	$(Q) if [ -n "$(G)" ]; then \
 		gargs=""; \
 		for g in $$(echo "$(G)" | tr ',' ' '); do \
 			gargs="$$gargs -g groups/$$g"; \
@@ -254,14 +257,14 @@ check_cluster:
 		for d in $(srcdir)/cluster/groups/*/; do \
 			dname=$$(basename "$$d"); \
 			echo "  $$dname/"; \
-			ls "$$d"*.txt 2>/dev/null | sed 's|.*/|    |'; \
+			ls "$$d"*.txt 2>/dev/null | $(SED) 's|.*/|    |'; \
 		done; \
 		echo ""; \
 		exit 1; \
 	fi
 
 run-unit-test unit-test unit/unit-test:
-	@echo "    [MAKE] $(@F)"
+	$(SHOW) "    [MAKE] $(@F)"
 	$(Q) $(MAKE) -C $(top_builddir) $(@F)
 
 .PHONY: $(CHECK_TARGETS) run-unit-test unit-test unit/unit-test
@@ -269,35 +272,35 @@ run-unit-test unit-test unit/unit-test:
 DATADIR := $(datadir)/lvm2-testsuite
 EXECDIR := $(libexecdir)/lvm2-testsuite
 
-LIB_FLAVOURS :=\
- flavour-ndev-lvmpolld\
- flavour-ndev-vanilla\
- flavour-ndev-vanilla-extended\
- flavour-ndev-devicesfile\
- flavour-udev-lvmpolld\
- flavour-udev-lvmlockd-sanlock\
- flavour-udev-lvmlockd-dlm\
- flavour-udev-lvmlockd-idm\
- flavour-udev-lvmlockd-test\
- flavour-udev-vanilla
+LIB_FLAVOURS := \
+	flavour-ndev-lvmpolld \
+	flavour-ndev-vanilla \
+	flavour-ndev-vanilla-extended \
+	flavour-ndev-devicesfile \
+	flavour-udev-lvmpolld \
+	flavour-udev-lvmlockd-sanlock \
+	flavour-udev-lvmlockd-dlm \
+	flavour-udev-lvmlockd-idm \
+	flavour-udev-lvmlockd-test \
+	flavour-udev-vanilla
 
-LIB_LVMLOCKD_CONF :=\
- test-corosync-conf \
- test-dlm-conf \
- test-sanlock-conf
+LIB_LVMLOCKD_CONF := \
+	test-corosync-conf \
+	test-dlm-conf \
+	test-sanlock-conf
 
 LIB_MKE2FS_CONF := mke2fs.conf
 
 LVM_TOOLS := \
- $(LVMPOLLD_TOOLS)\
- $(LVMLOCKD_TOOLS)\
- $(DMEVENTD_TOOLS)
+	$(LVMPOLLD_TOOLS) \
+	$(LVMLOCKD_TOOLS) \
+	$(DMEVENTD_TOOLS)
 
-LVM_PROFILES := $(addsuffix .profile,\
- cache-mq\
- cache-smq\
- lvmdbusd\
- thin-performance)
+LVM_PROFILES := $(addsuffix .profile, \
+	cache-mq \
+	cache-smq \
+	lvmdbusd \
+	thin-performance)
 
 LIB_LINK_NOT := invalid fail should
 LIB_LOCAL := paths runner
@@ -358,20 +361,28 @@ lib/%: lib/%.o .lib-dir-stamp
 	$(SHOW) "    [LD] $@"
 	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(EXTRA_EXEC_LDFLAGS) $(ELDFLAGS) -o $@ $< $(LDFLAGS_$@)
 
-lib/%: $(srcdir)/lib/%.sh .lib-dir-stamp
+# Stage a script as lib/<name>.  The rules below list where such a script
+# can come from: lib/<name>.sh, lib/<name>_t.sh (aux is the one file with
+# the _t suffix), and <name>.sh in the scripts directory, which configure
+# writes into the build tree (blkdeactivate) or which is tracked in the
+# source tree (fsadm and the rest).
+define STAGE_SCRIPT
 	$(SHOW) "    [CP] $@"
 	$(Q) cp $< $@
 	$(Q) $(CHMOD) +x $@
+endef
+
+lib/%: $(srcdir)/lib/%.sh .lib-dir-stamp
+	$(STAGE_SCRIPT)
 
 lib/%: $(srcdir)/lib/%_t.sh .lib-dir-stamp
-	$(SHOW) "    [CP] $@"
-	$(Q) cp $< $@
-	$(Q) $(CHMOD) +x $@
+	$(STAGE_SCRIPT)
+
+lib/%: $(top_builddir)/scripts/%.sh .lib-dir-stamp
+	$(STAGE_SCRIPT)
 
 lib/%: $(top_srcdir)/scripts/%.sh .lib-dir-stamp
-	$(SHOW) "    [CP] $@"
-	$(Q) cp $< $@
-	$(Q) $(CHMOD) +x $@
+	$(STAGE_SCRIPT)
 
 lib/flavour-%: $(srcdir)/lib/flavour-%.sh .lib-dir-stamp
 	$(SHOW) "    [FLAVOUR] $<"
@@ -379,54 +390,57 @@ lib/flavour-%: $(srcdir)/lib/flavour-%.sh .lib-dir-stamp
 
 lib/paths-common: $(srcdir)/Makefile.in Makefile .lib-dir-stamp
 	$(SHOW) "    [PATHS] $@"
-	$(Q) echo 'DM_UDEV_SYNCHRONIZATION=$(dm_udev_synchronization)' >> $@-t
-	$(Q) echo 'LVMPOLLD_PIDFILE="@LVMPOLLD_PIDFILE@"' >> $@-t
-	$(Q) echo 'DMEVENTD_PIDFILE="@DMEVENTD_PIDFILE@"' >> $@-t
-	$(Q) echo 'LVM_TEST_THIN_CHECK_CMD=$${LVM_TEST_THIN_CHECK_CMD-@THIN_CHECK_CMD@}' >> $@-t
-	$(Q) echo 'LVM_TEST_THIN_DUMP_CMD=$${LVM_TEST_THIN_DUMP_CMD-@THIN_DUMP_CMD@}' >> $@-t
-	$(Q) echo 'LVM_TEST_THIN_REPAIR_CMD=$${LVM_TEST_THIN_REPAIR_CMD-@THIN_REPAIR_CMD@}' >> $@-t
-	$(Q) echo 'LVM_TEST_THIN_RESTORE_CMD=$${LVM_TEST_THIN_RESTORE_CMD-@THIN_RESTORE_CMD@}' >> $@-t
-	$(Q) echo 'LVM_TEST_CACHE_CHECK_CMD=$${LVM_TEST_CACHE_CHECK_CMD-@CACHE_CHECK_CMD@}' >> $@-t
-	$(Q) echo 'LVM_TEST_CACHE_DUMP_CMD=$${LVM_TEST_CACHE_DUMP_CMD-@CACHE_DUMP_CMD@}' >> $@-t
-	$(Q) echo 'LVM_TEST_CACHE_REPAIR_CMD=$${LVM_TEST_CACHE_REPAIR_CMD-@CACHE_REPAIR_CMD@}' >> $@-t
-	$(Q) echo 'LVM_TEST_CACHE_RESTORE_CMD=$${LVM_TEST_CACHE_RESTORE_CMD-@CACHE_RESTORE_CMD@}' >> $@-t
-	$(Q) echo 'LVM_LVMDBUSD_MAX_WAIT=$${LVM_LVMDBUSD_MAX_WAIT-5}' >> $@-t
-	$(Q) echo 'export DM_UDEV_SYNCHRONIZATION THIN RAID CACHE\' >> $@-t
-	$(Q) echo ' LVM_TEST_THIN_CHECK_CMD LVM_TEST_THIN_DUMP_CMD LVM_TEST_THIN_REPAIR_CMD LVM_TEST_THIN_RESTORE_CMD\' >> $@-t
-	$(Q) echo ' LVM_TEST_CACHE_CHECK_CMD LVM_TEST_CACHE_DUMP_CMD LVM_TEST_CACHE_REPAIR_CMD LVM_TEST_CACHE_RESTORE_CMD\' >> $@-t
-	$(Q) echo ' LVM_LVMDBUSD_MAX_WAIT' >> $@-t
-	$(Q) mv $@-t $@
+	$(Q) ( \
+	  echo 'DM_UDEV_SYNCHRONIZATION=$(dm_udev_synchronization)' && \
+	  echo 'LVMPOLLD_PIDFILE="@LVMPOLLD_PIDFILE@"' && \
+	  echo 'DMEVENTD_PIDFILE="@DMEVENTD_PIDFILE@"' && \
+	  echo 'LVM_TEST_THIN_CHECK_CMD=$${LVM_TEST_THIN_CHECK_CMD-@THIN_CHECK_CMD@}' && \
+	  echo 'LVM_TEST_THIN_DUMP_CMD=$${LVM_TEST_THIN_DUMP_CMD-@THIN_DUMP_CMD@}' && \
+	  echo 'LVM_TEST_THIN_REPAIR_CMD=$${LVM_TEST_THIN_REPAIR_CMD-@THIN_REPAIR_CMD@}' && \
+	  echo 'LVM_TEST_THIN_RESTORE_CMD=$${LVM_TEST_THIN_RESTORE_CMD-@THIN_RESTORE_CMD@}' && \
+	  echo 'LVM_TEST_CACHE_CHECK_CMD=$${LVM_TEST_CACHE_CHECK_CMD-@CACHE_CHECK_CMD@}' && \
+	  echo 'LVM_TEST_CACHE_DUMP_CMD=$${LVM_TEST_CACHE_DUMP_CMD-@CACHE_DUMP_CMD@}' && \
+	  echo 'LVM_TEST_CACHE_REPAIR_CMD=$${LVM_TEST_CACHE_REPAIR_CMD-@CACHE_REPAIR_CMD@}' && \
+	  echo 'LVM_TEST_CACHE_RESTORE_CMD=$${LVM_TEST_CACHE_RESTORE_CMD-@CACHE_RESTORE_CMD@}' && \
+	  echo 'LVM_LVMDBUSD_MAX_WAIT=$${LVM_LVMDBUSD_MAX_WAIT-5}' && \
+	  echo 'export DM_UDEV_SYNCHRONIZATION THIN RAID CACHE\' && \
+	  echo ' LVM_TEST_THIN_CHECK_CMD LVM_TEST_THIN_DUMP_CMD LVM_TEST_THIN_REPAIR_CMD LVM_TEST_THIN_RESTORE_CMD\' && \
+	  echo ' LVM_TEST_CACHE_CHECK_CMD LVM_TEST_CACHE_DUMP_CMD LVM_TEST_CACHE_REPAIR_CMD LVM_TEST_CACHE_RESTORE_CMD\' && \
+	  echo ' LVM_LVMDBUSD_MAX_WAIT' \
+	) > $@
 
 lib/paths-installed: lib/paths-common
 	$(SHOW) "    [PATHS] $@"
-	$(Q) $(RM) $@-t
-	$(Q) cat lib/paths-common > $@-t
-	$(Q) echo 'installed_testsuite=1' >> $@-t
-	$(Q) echo 'export PATH=@libexecdir@/lvm2-testsuite:@datadir@/lvm2-testsuite/lib:@datadir@/lvm2-testsuite/api:$$PATH' >> $@-t
-	$(Q) mv $@-t $@
+	$(Q) ( \
+	  cat lib/paths-common && \
+	  echo 'installed_testsuite=1' && \
+	  echo 'export PATH=@libexecdir@/lvm2-testsuite:@datadir@/lvm2-testsuite/lib:@datadir@/lvm2-testsuite/api:$$PATH' \
+	) > $@
 
 lib/paths: lib/paths-common
 	$(SHOW) "    [PATHS] $@"
-	$(Q) $(RM) $@-t
-	$(Q) cat lib/paths-common > $@-t
-	$(Q) echo 'top_srcdir="$(top_srcdir)"' >> $@-t
-	$(Q) echo 'abs_top_builddir="$(abs_top_builddir)"' >> $@-t
-	$(Q) echo 'abs_top_srcdir="$(abs_top_srcdir)"' >> $@-t
-	$(Q) echo 'abs_srcdir="$(abs_srcdir)"' >> $@-t
-	$(Q) echo 'abs_builddir="$(abs_builddir)"' >> $@-t
-	$(Q) mv $@-t $@
+	$(Q) ( \
+	  cat lib/paths-common && \
+	  echo 'top_srcdir="$(top_srcdir)"' && \
+	  echo 'abs_top_builddir="$(abs_top_builddir)"' && \
+	  echo 'abs_top_srcdir="$(abs_top_srcdir)"' && \
+	  echo 'abs_srcdir="$(abs_srcdir)"' && \
+	  echo 'abs_builddir="$(abs_builddir)"' \
+	) > $@
 
 lib/version-expected: $(top_srcdir)/VERSION .lib-dir-stamp
-	$(Q) cut -f 1 -d ' ' <$< >$@
+	$(SHOW) "    [GEN] $@"
+	$(Q) cut -f 1 -d ' ' <$< > $@
 
 lib/dm-version-expected: $(top_srcdir)/VERSION_DM .lib-dir-stamp
-	$(Q) cut -f 1 -d ' ' <$< >$@
+	$(SHOW) "    [GEN] $@"
+	$(Q) cut -f 1 -d ' ' <$< > $@
 
 LIB := $(addprefix lib/, $(LVM_SCRIPTS) $(LIB_SCRIPTS) $(LIB_LOCAL) $(LIB_EXEC) $(LIB_LINK_NOT) $(LIB_DATA))
 
 .tests-stamp: .lib-dir-stamp $(LIB) $(SUBDIRS)
 	$(SHOW) "    [TESTS-STAMP]"
-ifneq (,$(TEST_OUT_OF_TREE))
+ifneq ("$(TEST_OUT_OF_TREE)", "")
 	$(SHOW) "    [LN] $(srcdir)/shell"
 	$(Q) $(LN_S) -f $(srcdir)/shell
 endif
@@ -447,7 +461,7 @@ endif
 	done < $(abs_top_builddir)/tools/.commands
 	$(Q) $(foreach FILE, $(LVM_TOOLS), $(LN_S) -f $(abs_top_builddir)/$(FILE) lib/ $(newline))
 	$(Q) $(LN_S) -f $(addprefix $(abs_top_srcdir)/conf/, $(LVM_PROFILES)) lib/
-ifneq (,$(TEST_OUT_OF_TREE))
+ifneq ("$(TEST_OUT_OF_TREE)", "")
 	$(Q) $(LN_S) -f $(addprefix $(abs_top_srcdir)/test/lib/,\
 			$(LIB_LVMLOCKD_CONF) $(LIB_MKE2FS_CONF)) lib/
 endif

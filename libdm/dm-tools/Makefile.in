@@ -58,7 +58,7 @@ ifeq ("@BUILD_DMFILEMAPD@", "yes")
   endif
 endif
 
-CLEAN_TARGETS = $(LDDEPS) .exported_symbols_generated \
+CLEAN_TARGETS += $(LDDEPS) .exported_symbols_generated \
 	dmfilemapd dmfilemapd.static \
 	dmsetup dmsetup.static
 
@@ -73,12 +73,12 @@ LIBDM_SHARED = $(interfacebuilddir)/lib$(LIBDM_NAME).$(LIB_SUFFIX)
 LIBDM_STATIC = $(interfacebuilddir)/libdevmapper.a
 
 dmsetup: $(OBJECTS) $(LIBDM_SHARED)
-	$(SHOW) "    [CC] $@"
+	$(SHOW) "    [LD] $@"
 	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(EXTRA_EXEC_LDFLAGS) $(ELDFLAGS) \
 	      -o $@ $(OBJECTS) $(LIBDM_LIBS) $(LIBS)
 
 dmsetup.static: $(OBJECTS) $(LIBDM_STATIC)
-	$(SHOW) "    [CC] $@"
+	$(SHOW) "    [LD] $@"
 	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(STATIC_LDFLAGS) -static \
 	      -o $@ $(OBJECTS) $(LIBDM_LIBS) $(LIBS) $(STATIC_LIBS)
 
@@ -96,12 +96,12 @@ install_dmsetup_static: dmsetup.static
 
 
 dmfilemapd: dmfilemapd.o $(LIBDM_SHARED)
-	$(SHOW) "    [CC] $@"
+	$(SHOW) "    [LD] $@"
 	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(EXTRA_EXEC_LDFLAGS) $(ELDFLAGS) \
 	      -o $@ $< $(LIBDM_LIBS) $(LIBS)
 
 dmfilemapd.static: dmfilemapd.o $(LIBDM_STATIC)
-	$(SHOW) "    [CC] $@"
+	$(SHOW) "    [LD] $@"
 	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(STATIC_LDFLAGS) -static \
 	      -o $@ $< $(LIBDM_LIBS) $(LIBS) $(STATIC_LIBS)
 

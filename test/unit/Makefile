@@ -13,7 +13,7 @@
 # NOTE: this Makefile only works as 'include' for toplevel Makefile
 #       which defined all top_* variables
 
-UNIT_SOURCE=\
+UNIT_SOURCE = \
 	test/unit/blkio_engine_t.c \
 	test/unit/blkio_t.c \
 	test/unit/daemon_stray_t.c \
@@ -85,8 +85,8 @@ $(UNIT_TARGET): $(UNIT_OBJECTS) $(LVMINTERNAL_LIBS)
 # unit-test only builds the binary, run-unit-test also runs it.
 unit-test: $(UNIT_TARGET)
 run-unit-test: $(UNIT_TARGET)
-	@echo "Running unit tests"
-	test -n "$$LVM_TEST_DIR" || LVM_TEST_DIR=$${TMPDIR:-/tmp} ;\
+	$(SHOW) "    [RUN] unit tests"
+	$(Q) test -n "$$LVM_TEST_DIR" || LVM_TEST_DIR=$${TMPDIR:-/tmp} ;\
 		TESTDIR=$$(mktemp -d -t -p "$$LVM_TEST_DIR" "LVMTEST.XXXXXXXXXX") ;\
 		cd "$$TESTDIR" ;\
 		LD_LIBRARY_PATH=$(abs_top_builddir)/libdm:$(abs_top_builddir)/daemons/dmeventd $(abs_top_builddir)/$(UNIT_TARGET) run ;\
@@ -95,8 +95,8 @@ run-unit-test: $(UNIT_TARGET)
 		$(RM) -r "$${TESTDIR:?}" ;\
 		exit $$TEST_RESULT
 
-ifeq ("$(USE_TRACKING)","yes")
-ifneq (,$(MAKE_NEEDS_DEPS))
+ifeq ("$(USE_TRACKING)", "yes")
+ifneq ("$(MAKE_NEEDS_DEPS)", "")
 -include $(UNIT_DEPENDS)
 endif
 endif

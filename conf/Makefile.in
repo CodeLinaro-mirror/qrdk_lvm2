@@ -15,12 +15,12 @@ srcdir = @srcdir@
 top_srcdir = @top_srcdir@
 top_builddir = @top_builddir@
 
-CONFSRC=example.conf
-CONFDEST=lvm.conf
-CONFLOCAL=lvmlocal.conf
+CONFSRC = example.conf
+CONFDEST = lvm.conf
+CONFLOCAL = lvmlocal.conf
 
-PROFILE_TEMPLATES=command_profile_template.profile metadata_profile_template.profile
-PROFILES=$(PROFILE_TEMPLATES) \
+PROFILE_TEMPLATES = command_profile_template.profile metadata_profile_template.profile
+PROFILES = $(PROFILE_TEMPLATES) \
 	$(srcdir)/cache-mq.profile \
 	$(srcdir)/cache-smq.profile \
 	$(srcdir)/thin-generic.profile \

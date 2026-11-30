@@ -65,6 +65,6 @@ install_lvm2: install_lvmdbusd
 
 install: install_lvm2
 
-DISTCLEAN_TARGETS+= \
+DISTCLEAN_TARGETS += \
 	$(LVMDBUS_BUILDDIR_FILES) \
 	$(LVMDBUSD)

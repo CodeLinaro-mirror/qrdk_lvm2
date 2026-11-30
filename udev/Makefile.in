@@ -17,29 +17,29 @@ top_builddir = @top_builddir@
 
 include $(top_builddir)/make.tmpl
 
-DM_RULES=10-dm.rules 13-dm-disk.rules 95-dm-notify.rules
-LVM_RULES=11-dm-lvm.rules 69-dm-lvm.rules
+DM_RULES = 10-dm.rules 13-dm-disk.rules 95-dm-notify.rules
+LVM_RULES = 11-dm-lvm.rules 69-dm-lvm.rules
 
-SYSTEMDRUN=@SYSTEMD_RUN_CMD@
-RUN_DIR=@RUN_DIR@
+SYSTEMDRUN = @SYSTEMD_RUN_CMD@
+RUN_DIR = @RUN_DIR@
 ifeq ("@UDEV_RULE_EXEC_DETECTION@", "yes")
-SBIN=\$$env{DM_SBIN_PATH}
-DM_EXEC_RULE=ENV{DM_SBIN_PATH}=\"\/sbin\"\\nTEST!=\"\$$env{DM_SBIN_PATH}\/dmsetup\", ENV{DM_SBIN_PATH}=\"\/usr\/sbin\"
-DM_EXEC=\$$env{DM_SBIN_PATH}
-LVM_EXEC_RULE=ENV{LVM_SBIN_PATH}=\"\/sbin\"\\nTEST!=\"\$$env{LVM_SBIN_PATH}\/lvm\", ENV{LVM_SBIN_PATH}=\"\/usr\/sbin\"
-LVM_EXEC=\$$env{LVM_SBIN_PATH}
+SBIN = \$$env{DM_SBIN_PATH}
+DM_EXEC_RULE = ENV{DM_SBIN_PATH}=\"\/sbin\"\\nTEST!=\"\$$env{DM_SBIN_PATH}\/dmsetup\", ENV{DM_SBIN_PATH}=\"\/usr\/sbin\"
+DM_EXEC = \$$env{DM_SBIN_PATH}
+LVM_EXEC_RULE = ENV{LVM_SBIN_PATH}=\"\/sbin\"\\nTEST!=\"\$$env{LVM_SBIN_PATH}\/lvm\", ENV{LVM_SBIN_PATH}=\"\/usr\/sbin\"
+LVM_EXEC = \$$env{LVM_SBIN_PATH}
 else
-SBIN="@sbindir@"
-DM_EXEC_RULE=""
-DM_EXEC=${SBIN}
-LVM_EXEC_RULE=""
-LVM_EXEC=${SBIN}
+SBIN = "@sbindir@"
+DM_EXEC_RULE = ""
+DM_EXEC = ${SBIN}
+LVM_EXEC_RULE = ""
+LVM_EXEC = ${SBIN}
 endif
 
 ifeq ("@UDEV_HAS_BUILTIN_BLKID@", "yes")
-BLKID_RULE=IMPORT{builtin}=\"blkid\"
+BLKID_RULE = IMPORT{builtin}=\"blkid\"
 else
-BLKID_RULE=IMPORT{program}=\"${SBIN}\/blkid -o udev -p \$$tempnode\"
+BLKID_RULE = IMPORT{program}=\"${SBIN}\/blkid -o udev -p \$$tempnode\"
 endif
 
 DM_IOCTL_HEADER = $(top_srcdir)/libdm/misc/dm-ioctl.h
@@ -55,7 +55,7 @@ DM_IOCTL_HEADER = $(top_srcdir)/libdm/misc/dm-ioctl.h
 	$(Q) $(INSTALL_DATA) -D $< $(udevdir)/$(<F)
 
 all: $(DM_RULES) $(LVM_RULES)
-CLEAN_TARGETS = $(DM_RULES) $(LVM_RULES)
+CLEAN_TARGETS += $(DM_RULES) $(LVM_RULES)
 install_device-mapper: $(DM_RULES:.rules=_install)
 install_lvm2: $(LVM_RULES:.rules=_install)
 

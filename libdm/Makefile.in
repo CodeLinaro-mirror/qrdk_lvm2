@@ -17,9 +17,9 @@ top_srcdir = @top_srcdir@
 top_builddir = @top_builddir@
 abs_srcdir = @abs_srcdir@
 
-SUBDIRS=dm-tools
+SUBDIRS = dm-tools
 
-SOURCES =\
+SOURCES = \
 	datastruct/bitset.c \
 	datastruct/hash.c \
 	datastruct/list.c \
@@ -80,25 +80,25 @@ dm-tools.device-mapper: $(TARGETS)
 dm-tools.cflow: $(CFLOW_LIST_TARGET)
 
 libdevmapper.$(LIB_SUFFIX) libdevmapper.$(LIB_SUFFIX).$(LIB_VERSION): $(LIB_SHARED)
-	$(SHOW) "    [LN] $<"
+	$(SHOW) "    [LN] $@"
 	$(Q) $(LN_S) -f $< $@
 %-san.o: %.c %.o
 	$(SHOW) "    [CC] $(<F) (@SANITIZER@)"
-	@mkdir -p $(@D)
+	$(Q) $(MKDIR_P) $(@D)
 	$(Q) $(CC) -c $(INCLUDES) $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) $(DEFS) $(DEFS_$@) $(WFLAGS) $(WCFLAGS) $(CFLAGS) $(CFLAGS_$@) $(SANITIZER_CFLAGS) $(CPPFLAGS) $< -o $@
 
 ifneq ("@SANITIZER@", "no")
 $(LIB_SHARED_SAN).$(LIB_VERSION_DM): $(SAN_OBJECTS) $(LDDEPS)
-	$(SHOW) "    [CC] $@ (@SANITIZER@)"
+	$(SHOW) "    [LD] $@ (@SANITIZER@)"
 	$(Q) $(CC) -shared -Wl,-soname,$(notdir $@) \
 		$(CFLAGS) $(SANITIZER_CFLAGS) $(LDFLAGS) $(SANITIZER_LDFLAGS) $(CLDFLAGS) $(SAN_OBJECTS) $(LIBS) -o $@
 
 $(LIB_SHARED_SAN): $(LIB_SHARED_SAN).$(LIB_VERSION_DM)
-	$(SHOW) "    [LN] $(<F)"
+	$(SHOW) "    [LN] $@"
 	$(Q) $(LN_S) -f $(<F) $@
 
 $(LIB_SAN) $(LIB_SAN).$(LIB_VERSION_DM): $(LIB_SHARED_SAN)
-	$(SHOW) "    [LN] $<"
+	$(SHOW) "    [LN] $@"
 	$(Q) $(LN_S) -f $< $@
 endif
 

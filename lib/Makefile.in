@@ -17,7 +17,7 @@ top_srcdir = @top_srcdir@
 top_builddir = @top_builddir@
 abs_srcdir = @abs_srcdir@
 
-SOURCES =\
+SOURCES = \
 	activate/activate.c \
 	blkio/blkio.c \
 	blkio/byterange.c \
@@ -124,18 +124,18 @@ SOURCES =\
 	zero/zero.c
 
 ifeq ("@DEVMAPPER@", "yes")
-  SOURCES +=\
+  SOURCES += \
 	activate/dev_manager.c \
 	activate/fs.c
 endif
 
 ifeq ("@BUILD_LVMPOLLD@", "yes")
-  SOURCES +=\
+  SOURCES += \
 	lvmpolld/lvmpolld-client.c
 endif
 
 ifeq ("@BUILD_LVMLOCKD@", "yes")
-  SOURCES +=\
+  SOURCES += \
 	locking/lvmlockd.c
 endif
 

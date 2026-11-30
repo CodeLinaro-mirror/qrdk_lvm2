@@ -1,4 +1,5 @@
 .commands
+.commands-t
 dmsetup
 dmstats
 lvm
