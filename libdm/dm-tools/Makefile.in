@@ -1,6 +1,6 @@
 #
 # Copyright (C) 2001-2004 Sistina Software, Inc. All rights reserved.
-# Copyright (C) 2004-2018 Red Hat, Inc. All rights reserved.
+# Copyright (C) 2004-2026 Red Hat, Inc. All rights reserved.
 #
 # This file is part of LVM2.
 #
@@ -18,11 +18,17 @@ top_builddir = @top_builddir@
 
 all: device-mapper
 
-SOURCES2 = dmsetup.c dmvdostats.c
+SOURCES = dmsetup.c dmvdostats.c
 
-CFLOW_SOURCES = $(addprefix $(srcdir)/, $(SOURCES2))
-CFLOW_TARGET := $(TARGETS_DM)
--include $(top_builddir)/libdm/libdevmapper.cflow
+CFLOW_TARGETS = dmsetup
+CFLOW_SOURCES_dmsetup = $(addprefix $(srcdir)/, $(SOURCES)) \
+	$(CFLOW_LIB_SOURCES)
+CFLOW_SOURCE_LIST = $(top_builddir)/libdm/libdevmapper.cflow
+# Include the list only when it exists: a missing included file is a makefile
+# target to remake, which would fail the normal build.
+ifneq ($(wildcard $(CFLOW_SOURCE_LIST)),)
+include $(CFLOW_SOURCE_LIST)
+endif
 
 ifeq ("@SHARED_LINK@", "yes")
   TARGETS_DM += dmsetup
@@ -37,6 +43,9 @@ endif
 # dmfilemapd support
 ifeq ("@BUILD_DMFILEMAPD@", "yes")
   SOURCES2 += dmfilemapd.c
+  CFLOW_TARGETS += dmfilemapd
+  CFLOW_SOURCES_dmfilemapd = $(addprefix $(srcdir)/, $(SOURCES2)) \
+	$(CFLOW_LIB_SOURCES)
 
   ifeq ("@SHARED_LINK@", "yes")
      TARGETS_DM += dmfilemapd
@@ -55,24 +64,23 @@ CLEAN_TARGETS = $(LDDEPS) .exported_symbols_generated \
 
 include $(top_builddir)/libdm/make.tmpl
 
-CFLAGS_dmsetup.o += $(UDEV_CFLAGS) $(EXTRA_EXEC_CFLAGS)
-CFLAGS_dmvdostats.o += $(EXTRA_EXEC_CFLAGS)
-CFLAGS_dmfilemapd.o += $(EXTRA_EXEC_CFLAGS)
+# Every object in this directory belongs to a program, so the executable
+# flags apply to all of them; only dmsetup reads udev.
+CFLAGS += $(EXTRA_EXEC_CFLAGS)
+CFLAGS_dmsetup.o += $(UDEV_CFLAGS)
 LIBDM_LIBS = -L$(interfacebuilddir) -l$(LIBDM_NAME)
-LIBDM_SHARED = $(interfacebuilddir)/lib$(LIBDM_NAME).so
+LIBDM_SHARED = $(interfacebuilddir)/lib$(LIBDM_NAME).$(LIB_SUFFIX)
 LIBDM_STATIC = $(interfacebuilddir)/libdevmapper.a
 
-DMSETUP_OBJS = dmsetup.o dmvdostats.o
-
-dmsetup: $(DMSETUP_OBJS) $(LIBDM_SHARED)
+dmsetup: $(OBJECTS) $(LIBDM_SHARED)
 	$(SHOW) "    [CC] $@"
 	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(EXTRA_EXEC_LDFLAGS) $(ELDFLAGS) \
-	      -o $@ $(DMSETUP_OBJS) $(LIBDM_LIBS) $(LIBS)
+	      -o $@ $(OBJECTS) $(LIBDM_LIBS) $(LIBS)
 
-dmsetup.static: $(DMSETUP_OBJS) $(LIBDM_STATIC)
+dmsetup.static: $(OBJECTS) $(LIBDM_STATIC)
 	$(SHOW) "    [CC] $@"
 	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(STATIC_LDFLAGS) -static \
-	      -o $@ $(DMSETUP_OBJS) $(LIBDM_LIBS) $(LIBS) $(STATIC_LIBS)
+	      -o $@ $(OBJECTS) $(LIBDM_LIBS) $(LIBS) $(STATIC_LIBS)
 
 install_dmsetup_dynamic: dmsetup
 	$(SHOW) "    [INSTALL] $<"
@@ -107,7 +115,7 @@ install_dmfilemapd_static: dmfilemapd.static
 
 
 .PHONY: install_dmsetup_dynamic install_dmsetup_static
-.PHONY: install_dmfilemapd install_dmfilemapd_static
+.PHONY: install_dmfilemapd install_dmfilemapd_dynamic install_dmfilemapd_static
 
 install: install_device-mapper install_dmfilemapd
 

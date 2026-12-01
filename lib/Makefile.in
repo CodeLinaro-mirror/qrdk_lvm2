@@ -161,6 +161,6 @@ PROGS_CFLAGS = $(BLKID_CFLAGS) $(LIBNVME_CFLAGS) $(UDEV_CFLAGS) $(AIO_CFLAGS) $(
 
 include $(top_builddir)/make.tmpl
 
-$(SUBDIRS): $(LIB_STATIC)
-
+# Headers that older versions generated in misc/ before they moved to
+# include/; clean still removes them from a tree built before the move.
 CLEAN_TARGETS += misc/configure.h misc/lvm-version.h

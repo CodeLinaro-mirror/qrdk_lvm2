@@ -78,10 +78,11 @@ INCLUDES += -I$(top_builddir)/tools
 
 $(UNIT_TARGET): $(UNIT_OBJECTS) $(LVMINTERNAL_LIBS)
 	$(SHOW) "    [LD] $@"
-	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(EXTRA_EXEC_LDFLAGS) \
+	$(Q) $(CC) $(CFLAGS) $(LDFLAGS) $(EXTRA_EXEC_LDFLAGS) $(ELDFLAGS) \
 	      -o $@ $+ $(LVMLIBS) $(PTHREAD_LIBS) $(DL_LIBS)
 
 .PHONY: run-unit-test unit-test
+# unit-test only builds the binary, run-unit-test also runs it.
 unit-test: $(UNIT_TARGET)
 run-unit-test: $(UNIT_TARGET)
 	@echo "Running unit tests"
@@ -95,5 +96,7 @@ run-unit-test: $(UNIT_TARGET)
 		exit $$TEST_RESULT
 
 ifeq ("$(USE_TRACKING)","yes")
+ifneq (,$(MAKE_NEEDS_DEPS))
 -include $(UNIT_DEPENDS)
+endif
 endif

@@ -18,7 +18,6 @@ top_builddir = @top_builddir@
 
 include $(top_builddir)/make.tmpl
 
-.DELETE_ON_ERROR:
 cmds.h: $(top_srcdir)/tools/command-lines.in $(top_srcdir)/tools/license.inc Makefile
 	$(SHOW) "    [GEN] $@"
 	$(Q) \
@@ -31,12 +30,15 @@ cmds.h: $(top_srcdir)/tools/command-lines.in $(top_srcdir)/tools/license.inc Mak
 	  echo "cmd(CMD_COUNT, count)" \
 	) > $@
 
-all: cmds.h
-cppcheck: cmds.h
-gccanalyze: cmds.h
+all cflow cppcheck gccanalyze: cmds.h
 
 DISTCLEAN_TARGETS += configure.h lvm-version.h
-CLEAN_TARGETS += cmds.h cmds.h-t \
+# Older versions symlinked the headers into this directory and marked
+# that with .symlinks/.symlinks_created.  Nothing creates them now, but
+# clean keeps naming them so a tree reused from an old version, for
+# example while bisecting, is not left with headers that shadow the
+# current ones.  Keep the list even though it looks unused.
+LEGACY_INCLUDE_FILES = \
  .symlinks \
  .symlinks_created \
  activate.h \
@@ -118,5 +120,6 @@ CLEAN_TARGETS += cmds.h cmds.h-t \
  util.h \
  uuid.h \
  vg.h \
- xlate.h \
- cmds.h
+ xlate.h
+
+CLEAN_TARGETS += cmds.h cmds.h-t $(LEGACY_INCLUDE_FILES)

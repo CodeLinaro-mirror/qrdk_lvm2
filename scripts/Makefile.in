@@ -17,10 +17,6 @@ top_builddir = @top_builddir@
 
 include $(top_builddir)/make.tmpl
 
-ifeq ("@BUILD_DMEVENTD@", "yes")
-	LDFLAGS += -Wl,-rpath-link,$(top_builddir)/daemons/dmeventd
-endif
-
 LVM_SCRIPTS = lvmdump.sh lvmpersist.sh
 DM_SCRIPTS =
 
@@ -46,7 +42,7 @@ vpath %.ocf $(srcdir)
 
 %_install: %.sh
 	$(SHOW) "    [INSTALL] $^"
-	$(Q) $(INSTALL_PROGRAM) -D $< $(sbindir)/$(basename $(<F))
+	$(Q) $(INSTALL_SCRIPT) -D $< $(sbindir)/$(basename $(<F))
 
 %_install: %.ocf
 	$(SHOW) "    [INSTALL] $^"
@@ -110,19 +106,14 @@ install_dbus_service:
 	$(SHOW) "    [INSTALL] dbus_service"
 	$(Q) $(INSTALL_DIR) $(dbusconfdir)
 	$(Q) $(INSTALL_DIR) $(dbusservicedir)
-	$(Q) $(INSTALL_DATA) $(top_srcdir)/scripts/com.redhat.lvmdbus1.conf $(dbusconfdir)
+	$(Q) $(INSTALL_DATA) $(srcdir)/com.redhat.lvmdbus1.conf $(dbusconfdir)
 	$(Q) $(INSTALL_DATA) com.redhat.lvmdbus1.service $(dbusservicedir)
-
-install_systemd_units:	install_dbus_service
 endif
 
 install_tmpfiles_configuration:
 	$(SHOW) "    [INSTALL] configuration"
 	$(Q) $(INSTALL_DIR) $(tmpfiles_dir)
 	$(Q) $(INSTALL_DATA) lvm2_tmpfiles_red_hat.conf $(tmpfiles_dir)/lvm2.conf
-
-.PHONY: install_systemd_units install_initscripts
-.PHONY: install_libexec install_ocf
 
 DISTCLEAN_TARGETS += \
 	blkdeactivate.sh \

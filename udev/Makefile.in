@@ -20,8 +20,6 @@ include $(top_builddir)/make.tmpl
 DM_RULES=10-dm.rules 13-dm-disk.rules 95-dm-notify.rules
 LVM_RULES=11-dm-lvm.rules 69-dm-lvm.rules
 
-DM_DIR=$(shell $(AWK) '/^.define DM_DIR/ {print $$3}' $(top_srcdir)/libdm/misc/dm-ioctl.h)
-
 SYSTEMDRUN=@SYSTEMD_RUN_CMD@
 RUN_DIR=@RUN_DIR@
 ifeq ("@UDEV_RULE_EXEC_DETECTION@", "yes")
@@ -44,8 +42,13 @@ else
 BLKID_RULE=IMPORT{program}=\"${SBIN}\/blkid -o udev -p \$$tempnode\"
 endif
 
-%.rules: $(srcdir)/%.rules.in
-	$(Q) $(SED) -e "s+(DM_DIR)+$(DM_DIR)+;s+(SYSTEMDRUN)+$(SYSTEMDRUN)+;s+(BLKID_RULE)+$(BLKID_RULE)+;s+(DM_EXEC_RULE)+$(DM_EXEC_RULE)+;s+(DM_EXEC)+$(DM_EXEC)+;s+(LVM_EXEC_RULE)+$(LVM_EXEC_RULE)+;s+(LVM_EXEC)+$(LVM_EXEC)+;s+(RUN_DIR)+$(RUN_DIR)+;" $< >$@
+DM_IOCTL_HEADER = $(top_srcdir)/libdm/misc/dm-ioctl.h
+10-dm.rules: $(DM_IOCTL_HEADER)
+10-dm.rules: DM_DIR = $(shell $(AWK) '/^.define DM_DIR/ {print $$3}' $(DM_IOCTL_HEADER))
+
+%.rules: $(srcdir)/%.rules.in Makefile
+	$(SHOW) "    [GEN] $@"
+	$(Q) $(SED) -e "s+(DM_DIR)+$(DM_DIR)+;s+(SYSTEMDRUN)+$(SYSTEMDRUN)+;s+(BLKID_RULE)+$(BLKID_RULE)+;s+(DM_EXEC_RULE)+$(DM_EXEC_RULE)+;s+(DM_EXEC)+$(DM_EXEC)+;s+(LVM_EXEC_RULE)+$(LVM_EXEC_RULE)+;s+(LVM_EXEC)+$(LVM_EXEC)+;s+(RUN_DIR)+$(RUN_DIR)+;" $< > $@
 
 %_install: %.rules
 	$(SHOW) "    [INSTALL] $<"

@@ -14,9 +14,15 @@
 # Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
 
 
-V ?= $(if ("@SILENT_RULES@","yes"),,1)
+V ?= $(if $(filter yes,@SILENT_RULES@),,1)
 Q := $(if $(V),,@)
 SHOW := $(if $(V),@true,@echo)
+# Like $(SHOW), for text in the middle of a recipe line, where the leading
+# @ of a recipe line cannot be used.
+SHOW_CMD := $(if $(V),:,echo)
+
+# A literal comma, for $(subst ...) and $(filter ...)
+comma := ,
 
 SHELL = @SHELL@
 
@@ -43,17 +49,20 @@ GENHTML = @GENHTML@
 LN_S = @LN_S@
 SED = @SED@
 CFLOW_CMD = @CFLOW_CMD@
+WC = @WC@
 CPPCHECK_CMD = @CPPCHECK_CMD@
+CSCOPE_CMD = @CSCOPE_CMD@
+CTAGS_CMD = @CTAGS_CMD@
+PYTHON2 = @PYTHON2@
+XGETTEXT_CMD = @XGETTEXT_CMD@
 AWK = @AWK@
 CHMOD = @CHMOD@
 EGREP = @EGREP@
 GREP = @GREP@
 SORT = @SORT@
-WC = @WC@
 AR = @AR@
 RM = rm -f
 
-PYTHON2 = @PYTHON2@
 PYTHON3 = @PYTHON3@
 PYCOMPILE = $(top_srcdir)/autoconf/py-compile
 
@@ -84,6 +93,8 @@ LIB_SUFFIX = @LIB_SUFFIX@
 USE_TRACKING = @USE_TRACKING@
 
 DL_LIBS = @DL_LIBS@
+CPG_CFLAGS = @CPG_CFLAGS@
+CPG_LIBS = @CPG_LIBS@
 RT_LIBS = @RT_LIBS@
 M_LIBS = @M_LIBS@
 AIO_CFLAGS = @AIO_CFLAGS@
@@ -93,8 +104,6 @@ URING_LIBS = @URING_LIBS@
 BLKID_CFLAGS = @BLKID_CFLAGS@
 BLKID_LIBS = @BLKID_LIBS@
 BLKID_STATIC_LIBS = @BLKID_STATIC_LIBS@
-CPG_CFLAGS = @CPG_CFLAGS@
-CPG_LIBS = @CPG_LIBS@
 EDITLINE_CFLAGS = @EDITLINE_CFLAGS@
 EDITLINE_LIBS = @EDITLINE_LIBS@
 LIBDLM_CFLAGS = @LIBDLM_CFLAGS@
@@ -118,13 +127,17 @@ UDEV_CFLAGS = @UDEV_CFLAGS@
 UDEV_LIBS = @UDEV_LIBS@
 UDEV_STATIC_LIBS = @UDEV_STATIC_LIBS@
 VALGRIND_CFLAGS = @VALGRIND_CFLAGS@
-VALGRIND_LIBS = @VALGRIND_LIBS@
+# VALGRIND_LIBS also comes from valgrind.pc, but it names the engine a
+# valgrind tool is built from (coregrind, VEX), not a client library.  We
+# are the client: the requests in valgrind.h are inline asm, so no symbol
+# is resolved at link time.  Kept for reference, never added to a link.
+#VALGRIND_LIBS = @VALGRIND_LIBS@
 
 # Setup directory variables
 prefix = @prefix@
 exec_prefix = @exec_prefix@
 udev_prefix = @udev_prefix@
-sysconfdir = @sysconfdir@
+sysconfdir = $(DESTDIR)@sysconfdir@
 rootdir = $(DESTDIR)/
 bindir = $(DESTDIR)@bindir@
 confdir = $(DESTDIR)@CONFDIR@/lvm
@@ -143,8 +156,8 @@ localedir = $(DESTDIR)@localedir@
 staticdir = $(DESTDIR)@STATICDIR@
 udevdir = $(DESTDIR)@udevdir@
 pkgconfigdir = $(usrlibdir)/pkgconfig
-initdir = $(DESTDIR)$(sysconfdir)/rc.d/init.d
-dbusconfdir = $(DESTDIR)$(sysconfdir)/dbus-1/system.d
+initdir = $(sysconfdir)/rc.d/init.d
+dbusconfdir = $(sysconfdir)/dbus-1/system.d
 dbusservicedir = $(datadir)/dbus-1/system-services
 systemd_unit_dir = $(DESTDIR)@systemdsystemunitdir@
 systemd_generator_dir = $(DESTDIR)$(SYSTEMD_GENERATOR_DIR)
@@ -154,20 +167,7 @@ ocf_scriptdir = $(DESTDIR)@OCFDIR@
 PYTHON_PREFIX = $(prefix)
 
 # N.B. No $(DESTDIR) prefix here.
-python2dir = @PYTHON2DIR@
 python3dir = @PYTHON3DIR@
-
-# Define macro NewLine for use in $(foreach) with 2 blank lines
-ifeq (1, $(firstword $(V)))
-define newline
-
-
-endef
-else
-define newline
-;
-endef
-endif
 
 USRLIB_RELPATH = $(shell echo $(abspath $(usrlibdir) $(libdir)) | \
   $(AWK) -f $(top_srcdir)/scripts/relpath.awk)
@@ -237,7 +237,7 @@ INSTALL_SCRIPT = $(INSTALL) -p $(M_INSTALL_PROGRAM)
 .SUFFIXES:
 .SUFFIXES: .c .cpp .d .o .so .a .po .pot .mo .dylib
 
-ifeq ("$(notdir $(CC))", "gcc")
+ifneq (,$(findstring gcc,$(notdir $(CC))))
 WFLAGS +=\
  -Wall\
  -Wcast-align\
@@ -285,7 +285,6 @@ endif
 endif
 
 ifeq ("@HAVE_FULL_RELRO@", "yes")
-comma := ,
 ifneq ("@STATIC_LINK@", "yes")
 ifeq (,$(findstring -z$(comma)relro,$(LDFLAGS)))
   LDFLAGS += -Wl,-z,relro
@@ -373,25 +372,24 @@ LIB_VERSION_LVM := $(shell $(AWK) -F '.' '{printf "%s.%s",$$1,$$2}' $(top_srcdir
 
 LIB_VERSION_DM := $(shell $(AWK) -F '.' '{printf "%s.%s",$$1,$$2}' $(top_srcdir)/VERSION_DM)
 
-LIB_VERSION_APP := $(shell $(AWK) -F '[(). ]' '{printf "%s.%s",$$1,$$4}' $(top_srcdir)/VERSION)
-
 INCLUDES += -I$(srcdir) -I$(top_srcdir) -I$(top_builddir)/include -include configure.h
 
 #VDO_INCLUDES=-I@VDO_INCLUDE@
 
 DEPS = $(top_builddir)/make.tmpl $(top_srcdir)/VERSION \
-       $(top_builddir)/Makefile
+       $(top_builddir)/Makefile Makefile
 
 OBJECTS = $(SOURCES:%.c=%.o) $(CXXSOURCES:%.cpp=%.o)
 POTFILES = $(SOURCES:%.c=%.pot) $(SOURCES2:%.c=%.pot)
 
 .PHONY: all cleandir device-mapper
-.PHONY: $(SUBDIRS.device-mapper)
 .PHONY: install_dbus_service
 .PHONY: install_lib_shared install_dm_plugin install_lvm2_plugin
 .PHONY: install_systemd_generators install_all_man all_man man help
-.PHONY: python_bindings install_python_bindings
+.PHONY: install_systemd_units install_initscripts
+.PHONY: install_libexec install_tmpfiles_configuration
 .PHONY: $(SUBDIRS)
+.DELETE_ON_ERROR:
 
 # Simple recursive SUBDIRS targets - just add name to extend
 SIMPLE_RECURSIVE_TARGETS = \
@@ -409,7 +407,14 @@ SIMPLE_RECURSIVE_TARGETS_IGNORE = \
 	clean \
 	distclean
 
+CLEAN_SUBDIRS ?= $(SUBDIRS)
+DISTCLEAN_SUBDIRS ?= $(SUBDIRS)
+SUBDIRS.clean := $(CLEAN_SUBDIRS:=.clean)
+SUBDIRS.distclean := $(DISTCLEAN_SUBDIRS:=.distclean)
 SUBDIRS.device-mapper := $(SUBDIRS:=.device-mapper)
+# .PHONY expands its list when the line is read, so it can only name the
+# <dir>.device-mapper targets after the assignment above.
+.PHONY: $(SUBDIRS.device-mapper)
 
 TARGETS += $(LIB_STATIC)
 ifeq ("@SHARED_LINK@", "yes")
@@ -419,20 +424,20 @@ endif
 INTERNAL_LIBS = \
 	$(top_builddir)/libdaemon/client/libdaemonclient.a
 
-LIBS += -L$(top_builddir)/libdm/ioctl -l$(LIBDM_NAME) -Wl,-rpath-link,$(top_builddir)/libdm/ioctl
+LIBS += -L$(interfacebuilddir) -l$(LIBDM_NAME) -Wl,-rpath-link,$(interfacebuilddir)
 LVMINTERNAL_LIBS = $(top_builddir)/lib/liblvm-internal.a $(INTERNAL_LIBS)
 
 # Directories holding shared libraries built by this tree. Binaries run from
 # the build tree (e.g. tools/lvm) have no runpath, so without these in front
 # of LD_LIBRARY_PATH the dynamic loader falls back to the ld.so cache and may
 # pick up a stale copy installed under the configured prefix.
-BUILDLIB_PATH = $(top_builddir)/libdm/ioctl:$(top_builddir)/daemons/dmeventd
+BUILDLIB_PATH = $(interfacebuilddir):$(top_builddir)/daemons/dmeventd
 
 all: $(SUBDIRS) $(TARGETS)
 
 define SIMPLE_RECURSIVE_RULE
+SUBDIRS.$(1) ?= $$(SUBDIRS:=.$(1))
 .PHONY: $(1) $$(SUBDIRS.$(1))
-SUBDIRS.$(1) := $$(SUBDIRS:=.$(1))
 $(1): $$(SUBDIRS.$(1))
 $$(SUBDIRS.$(1)):
 	$(2)$$(MAKE) -C $$(@:.$(1)=) $(1)
@@ -459,18 +464,15 @@ endif
 
 ifneq ("$(CFLOW_LIST_TARGET)", "")
 CLEAN_CFLOW += $(CFLOW_LIST_TARGET)
-$(CFLOW_LIST_TARGET): $(CFLOW_LIST)
-	echo "CFLOW_SOURCES += $(addprefix $(abs_srcdir)/, $(CFLOW_LIST))" > $@
+$(CFLOW_LIST_TARGET): $(CFLOW_LIST) Makefile
+	$(SHOW) "    [GEN] $@"
+	$(Q) echo "CFLOW_LIB_SOURCES += $(addprefix $(abs_srcdir)/, $(CFLOW_LIST))" > $@
 cflow: $(CFLOW_LIST_TARGET)
 endif
 
-ifneq ("$(CFLOW_TARGET)", "")
-CLEAN_CFLOW += \
-	$(CFLOW_TARGET).cflow \
-	$(CFLOW_TARGET).xref \
-	$(CFLOW_TARGET).tree \
-	$(CFLOW_TARGET).rtree \
-	$(CFLOW_TARGET).rxref
+ifneq ("$(CFLOW_TARGETS)", "")
+CFLOW_REPORTS = $(foreach t,$(CFLOW_TARGETS),$(addprefix $(t).,cflow tree rxref xref))
+CLEAN_CFLOW += $(CFLOW_REPORTS) $(addsuffix .rtree,$(CFLOW_TARGETS))
 
 ifneq ("$(CFLOW_CMD)", "")
 CFLOW_FLAGS +=\
@@ -492,23 +494,54 @@ CFLOW_FLAGS +=\
  --symbol __restrict:=restrict \
  --symbol __wur:wrapper
 
-$(CFLOW_TARGET).cflow: $(CFLOW_SOURCES)
-	$(CFLOW_CMD) -o$@ $(CFLOW_FLAGS) $(CFLOW_SOURCES)
-$(CFLOW_TARGET).rxref: $(CFLOW_SOURCES)
-	$(CFLOW_CMD) -o$@ $(CFLOW_FLAGS) -r --omit-arguments $(CFLOW_SOURCES)
-$(CFLOW_TARGET).tree: $(CFLOW_SOURCES)
-	$(CFLOW_CMD) -o$@ $(CFLOW_FLAGS) --omit-arguments -T -b $(CFLOW_SOURCES)
-$(CFLOW_TARGET).xref: $(CFLOW_SOURCES)
-	$(CFLOW_CMD) -o$@ $(CFLOW_FLAGS) --omit-arguments -x $(CFLOW_SOURCES)
-#$(CFLOW_TARGET).rtree:  $(CFLOW_SOURCES)
-#	$(CFLOW_CMD) -o$@ $(CFLOW_FLAGS) -r --omit-arguments -T -b $(CFLOW_SOURCES)
-cflow: $(CFLOW_TARGET).cflow $(CFLOW_TARGET).tree $(CFLOW_TARGET).rxref $(CFLOW_TARGET).xref
-#$(CFLOW_TARGET).rtree
+# cflow hides symbols whose names begin with an underscore, and in LVM2 that
+# is every static helper, so a report follows the external call graph only.
+# CFLOW_STATIC=1 follows the helpers as well; that graph grows by orders of
+# magnitude, so the mode defaults CFLOW_DEPTH to 10 levels.  The default
+# report is uncut.  Set CFLOW_DEPTH to choose another depth; an empty value
+# leaves the graph uncut.
+CFLOW_STATIC ?= 0
+CFLOW_DEPTH ?= $(if $(filter 1 yes,$(CFLOW_STATIC)),10)
+CFLOW_DEPTH_FLAG = $(if $(CFLOW_DEPTH),-d $(CFLOW_DEPTH))
+ifneq (,$(filter 1 yes,$(CFLOW_STATIC)))
+CFLOW_FLAGS += -i _
+endif
+
+# Reports whose sources include CFLOW_LIB_SOURCES read the generated source
+# list.  A program that links no library overrides this and stays independent
+# of the list.
+CFLOW_LIB_TARGETS ?= $(CFLOW_TARGETS)
+
+define CFLOW_REPORT_RULES
+$(1).cflow: $(2)
+	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) $(CFLOW_DEPTH_FLAG) $(2)
+# The reverse tree explodes when the static helpers are followed, so keep it
+# on the external graph even when CFLOW_STATIC adds them.
+$(1).rxref: $(2)
+	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) -i ^_ -r --omit-arguments $(2)
+$(1).tree: $(2)
+	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) $(CFLOW_DEPTH_FLAG) --omit-arguments -T -b $(2)
+$(1).xref: $(2)
+	$(CFLOW_CMD) -o$$@ $(CFLOW_FLAGS) --omit-arguments -x $(2)
+endef
+
+$(foreach t,$(CFLOW_TARGETS),$(eval $(call CFLOW_REPORT_RULES,$(t),$(CFLOW_SOURCES_$(t)))))
+cflow: $(CFLOW_REPORTS)
+
+ifneq ("$(CFLOW_SOURCE_LIST)", "")
+# A missing list must fail here instead of dropping the library sources from
+# the report.
+$(CFLOW_SOURCE_LIST):
+	$(Q) echo "$@ is missing: run 'make cflow' from the top-level directory" >&2; exit 1
+$(foreach s,cflow tree rxref xref,$(addsuffix .$(s),$(CFLOW_LIB_TARGETS))): $(CFLOW_SOURCE_LIST)
+endif
 endif
 endif
 
+# Analysis stamps depend on normal objects to reuse their header dependencies.
 ifneq ("$(CPPCHECK_CMD)", "")
 CPPCHECK_SOURCES = $(SOURCES) $(SOURCES2)
+CPPCHECK_TARGETS = $(CPPCHECK_SOURCES:%.c=%.cppcheck)
 CPPCHECK_INCLUDES = $(subst -include ,--include=,$(INCLUDES))
 CPPCHECK_ENABLE ?= warning,style,performance,portability
 CPPCHECK_FLAGS ?= --inconclusive --check-level=exhaustive -q
@@ -516,21 +549,35 @@ CPPCHECK_SUPPRESS ?= missingIncludeSystem unusedFunction \
 	clarifyCalculation constParameterPointer variableScope \
 	constVariablePointer constParameterCallback allocaCalled \
 	varFuncNullUB
-ifneq ("$(CPPCHECK_SOURCES)", " ")
-cppcheck:
-	$(CPPCHECK_CMD) --enable=$(CPPCHECK_ENABLE) \
-	 -D__CPPCHECK__ \
-	 $(CPPCHECK_FLAGS) \
+cppcheck: $(CPPCHECK_TARGETS)
+
+$(CPPCHECK_TARGETS): %.cppcheck: %.c %.o
+	$(SHOW) "    [CPPCHECK] $(<F)"
+	$(Q) $(CPPCHECK_CMD) --enable=$(CPPCHECK_ENABLE) -D__CPPCHECK__ $(CPPCHECK_FLAGS) \
 	 $(addprefix --suppress=,$(CPPCHECK_SUPPRESS)) \
-	 $(CPPCHECK_INCLUDES) $(DEFS) $(CPPCHECK_SOURCES)
+	 $(CPPCHECK_INCLUDES) $(DEFS) $<
+	$(Q) touch $@
 endif
+
+# Keep the two passes separate when both are requested.
+ifeq ($(sort $(filter cppcheck gccanalyze,$(MAKECMDGOALS))),cppcheck gccanalyze)
+cppcheck $(SUBDIRS.cppcheck) $(CPPCHECK_TARGETS): | gccanalyze
 endif
 
 GCCANALYZE_SOURCES = $(SOURCES) $(SOURCES2)
-ifneq ("$(GCCANALYZE_SOURCES)", " ")
-gccanalyze: $(GCCANALYZE_SOURCES)
-	$(CC) -fanalyzer -c $(INCLUDES) $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) $(DEFS) $(WFLAGS) $(WCFLAGS) $(CFLAGS) $(CPPFLAGS) $(GCCANALYZE_SOURCES)
-endif
+GCCANALYZE_TARGETS = $(GCCANALYZE_SOURCES:%.c=%.analyze)
+GCCANALYZE_FLAGS ?= -fanalyzer
+# Avoid sanitizer false positives and leave the build's .gcno files intact.
+GCCANALYZE_CFLAGS = $(filter-out -fsanitize=% -fprofile-arcs -fprofile-update=% -ftest-coverage,$(CFLAGS))
+gccanalyze: $(GCCANALYZE_TARGETS)
+
+# -fsyntax-only skips the analyzer, so compile and discard the output.
+$(GCCANALYZE_TARGETS): %.analyze: %.c %.o
+	$(SHOW) "    [ANALYZE] $(<F)"
+	$(Q) $(CC) $(GCCANALYZE_FLAGS) -c $(INCLUDES) \
+	 $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) $(DEFS) $(WFLAGS) $(WCFLAGS) \
+	 $(GCCANALYZE_CFLAGS) $(CPPFLAGS) -o /dev/null $<
+	$(Q) touch $@
 
 .LIBPATTERNS = lib%.so lib%.a
 
@@ -550,13 +597,9 @@ DEFS+=-D_FILE_OFFSET_BITS=64
 	$(Q) $(CXX) $(DEPFLAGS) -c $(INCLUDES) $(VALGRIND_CFLAGS) $(DEFS) $(DEFS_$@) $(WFLAGS) $(CXXFLAGS) $(CXXFLAGS_$@) $(CPPFLAGS) $< -o $@
 
 %.pot: %.c $(DEPS)
-	$(SHOW) "    [CC] $(<F)"
-	@mkdir -p $(@D)
-	$(Q) $(CC) -E $(INCLUDES) $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) -include $(top_builddir)/po/pogen.h $(DEFS) $(WFLAGS) $(CFLAGS) $(CPPFLAGS)  $< >$@
-
-%.so: %.o
-	$(SHOW) "    [CC] $(<F)"
-	$(Q) $(CC) -c $(CFLAGS) $(LDFLAGS) $(CLDFLAGS) $< $(LIBS) -o $@
+	$(SHOW) "    [POT] $(<F)"
+	$(Q) $(MKDIR_P) $(@D)
+	$(Q) $(CC) -E $(INCLUDES) $(VALGRIND_CFLAGS) $(PROGS_CFLAGS) -include $(top_builddir)/po/pogen.h $(DEFS) $(WFLAGS) $(CFLAGS) $(CPPFLAGS)  $< > $@
 
 ifneq (,$(LIB_SHARED))
 
@@ -576,7 +619,8 @@ $(LIB_SHARED): $(LIB_SHARED).$(LIB_VERSION)
 	$(SHOW) "    [LN] $@"
 	$(Q) $(LN_S) -f $(<F) $@
 
-CLEAN_TARGETS += $(LDDEPS) .exported_symbols_generated
+CLEAN_TARGETS += $(LDDEPS) .exported_symbols_generated \
+	.exported_symbols_generated-t
 
 install_lib_shared: $(LIB_SHARED)
 	$(SHOW) "    [INSTALL] $<"
@@ -616,6 +660,8 @@ CLEAN_TARGETS += \
 	$(SOURCES:%.c=%.su) \
 	$(SOURCES2:%.c=%.o) $(SOURCES2:%.c=%.d) $(SOURCES2:%.c=%.gcno) $(SOURCES2:%.c=%.gcda) \
 	$(SOURCES2:%.c=%.su) \
+	$(GCCANALYZE_TARGETS) \
+	$(CPPCHECK_TARGETS) \
 	$(POTFILES) $(CLEAN_CFLOW)
 
 cleandir:
@@ -635,11 +681,11 @@ endif
 	$(Q) $(RM) $(DISTCLEAN_TARGETS) Makefile
 
 .exported_symbols_generated: $(EXPORTED_HEADER) .exported_symbols $(DEPS)
-	$(Q) set -e; \
+	$(Q) set -e; trap '$(RM) $@-t' EXIT; \
 	( cat $(srcdir)/.exported_symbols; \
 	  if test -n "$(EXPORTED_HEADER)"; then \
-		$(CC) -E -P $(INCLUDES) $(DEFS) $(EXPORTED_HEADER) | \
-		$(SED) -ne "/^typedef|}/!s/.*[ *]\($(EXPORTED_FN_PREFIX)_[a-z0-9_]*\)(.*/\1/p"; \
+		$(CC) -E -P $(INCLUDES) $(DEFS) $(EXPORTED_HEADER) > $@-t; \
+		$(SED) -ne "/^typedef|}/!s/.*[ *]\($(EXPORTED_FN_PREFIX)_[a-z0-9_]*\)(.*/\1/p" $@-t; \
 	  fi \
 	) > $@
 
@@ -655,10 +701,12 @@ ifeq (,$(firstword $(EXPORTED_SYMBOLS)))
 		 ) > $@
 else
 	$(Q) set -e;\
-	R=$$($(SORT) $^ | $(GREP) -v "^#" | uniq -u);\
+	SYMBOLS=$$($(SORT) $^); \
+	R=$$(printf '%s\n' "$$SYMBOLS" | $(GREP) -v "^#" | uniq -u);\
 	test -z "$$R" || { echo "Mismatch between symbols in shared library and lists in .exported_symbols.* files: $$R"; false; } ;\
+	VERSIONS=$$(printf '%s\n' $(EXPORTED_SYMBOLS) | $(SORT) -nt_ -k5); \
 	LAST=;\
-	for i in $$(echo $(EXPORTED_SYMBOLS) | tr ' ' '\n' | $(SORT) -nt_ -k5 ); do\
+	for i in $$VERSIONS; do\
 		echo "$${i##*.} {"; echo "	global:";\
 		$(SED) "/^#/d;s/^/		/;s/$$/;/" $$i;\
 		if test -z "$$LAST"; then echo "	local:"; echo "		*;";fi;\
@@ -668,9 +716,12 @@ else
 endif
 
 ifeq ("$(USE_TRACKING)","yes")
-MAKE_NODEPS_GOALS := cscope.out cflow clean distclean lcov lcov-reset\
- help check check_local check_cluster check_lvmpolld run-unit-test tags
-ifeq (,$(filter $(MAKE_NODEPS_GOALS),$(MAKECMDGOALS)))
+# Only goals that build nothing may skip the dependency files: check and
+# run-unit-test compile test binaries and must see header changes.
+MAKE_NODEPS_GOALS := cscope.out cflow clean distclean help tags
+MAKE_NEEDS_DEPS := $(filter-out $(MAKE_NODEPS_GOALS) lcov%,\
+	$(or $(MAKECMDGOALS),all))
+ifneq (,$(MAKE_NEEDS_DEPS))
 .SECONDARY:
 # Note: no tabs before -include
     -include $(SOURCES:.c=.d) $(SOURCES2:.c=.d) $(CXXSOURCES:.cpp=.d)

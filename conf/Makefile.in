@@ -32,24 +32,31 @@ include $(top_builddir)/make.tmpl
 
 .PHONY: install_conf install_localconf install_profiles
 
+# Both files are config.status inputs tracked in $(srcdir), so write them
+# through a temporary and rename: a failed dumpconfig must leave the
+# previous copy in place, and make must not own the checked-in file.
+DUMPCONFIG = LD_LIBRARY_PATH=$(BUILDLIB_PATH):$(LD_LIBRARY_PATH) $(top_builddir)/tools/lvm dumpconfig --type default --unconfigured
+
 generate:
-	LD_LIBRARY_PATH=$(BUILDLIB_PATH):$(LD_LIBRARY_PATH) $(top_builddir)/tools/lvm dumpconfig --type default --unconfigured --withgeneralpreamble --withcomments --ignorelocal --withspaces > example.conf.in
-	LD_LIBRARY_PATH=$(BUILDLIB_PATH):$(LD_LIBRARY_PATH) $(top_builddir)/tools/lvm dumpconfig --type default --unconfigured --withlocalpreamble --withcomments --withspaces local > lvmlocal.conf.in
+	$(SHOW) "    [GEN] $(srcdir)/$(CONFSRC).in $(srcdir)/$(CONFLOCAL).in"
+	$(Q) set -e; trap '$(RM) $(srcdir)/$(CONFSRC).in-t $(srcdir)/$(CONFLOCAL).in-t' EXIT; \
+	$(DUMPCONFIG) --withgeneralpreamble --withcomments --ignorelocal --withspaces > $(srcdir)/$(CONFSRC).in-t; \
+	$(DUMPCONFIG) --withlocalpreamble --withcomments --withspaces local > $(srcdir)/$(CONFLOCAL).in-t; \
+	mv -f $(srcdir)/$(CONFSRC).in-t $(srcdir)/$(CONFSRC).in; \
+	mv -f $(srcdir)/$(CONFLOCAL).in-t $(srcdir)/$(CONFLOCAL).in
 
 install_conf: $(CONFSRC)
-	@if [ ! -e $(confdir)/$(CONFDEST) ]; then \
-		echo "$(INSTALL_WDATA) -D $< $(confdir)/$(CONFDEST)"; \
-		$(INSTALL_WDATA) -D $< $(confdir)/$(CONFDEST); \
-	fi
+	$(Q) test -e $(confdir)/$(CONFDEST) || { \
+		$(SHOW_CMD) "    [INSTALL] $(confdir)/$(CONFDEST)"; \
+		$(INSTALL_WDATA) -D $< $(confdir)/$(CONFDEST); }
 
 install_localconf: $(CONFLOCAL)
-	@if [ ! -e $(confdir)/$(CONFLOCAL) ]; then \
-		echo "$(INSTALL_WDATA) -D $< $(confdir)/$(CONFLOCAL)"; \
-		$(INSTALL_WDATA) -D $< $(confdir)/$(CONFLOCAL); \
-	fi
+	$(Q) test -e $(confdir)/$(CONFLOCAL) || { \
+		$(SHOW_CMD) "    [INSTALL] $(confdir)/$(CONFLOCAL)"; \
+		$(INSTALL_WDATA) -D $< $(confdir)/$(CONFLOCAL); }
 
 install_profiles: $(PROFILES)
-	$(SHOW) "    [INSTALL] $<"
+	$(SHOW) "    [INSTALL] $(profiledir)"
 	$(Q) $(INSTALL_DIR) $(profiledir)
 	$(Q) $(INSTALL_DATA) $(PROFILES) $(profiledir)/
 
@@ -58,3 +65,4 @@ install_lvm2: install_conf install_localconf install_profiles
 install: install_lvm2
 
 DISTCLEAN_TARGETS += $(CONFSRC) $(CONFLOCAL) $(PROFILE_TEMPLATES)
+CLEAN_TARGETS += $(srcdir)/example.conf.in-t $(srcdir)/lvmlocal.conf.in-t

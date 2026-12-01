@@ -16,12 +16,6 @@ srcdir = @srcdir@
 top_srcdir = @top_srcdir@
 top_builddir = @top_builddir@
 
-ifeq ($(V),1)
-	Q=
-else
-	Q=@
-endif
-
 FSADMMAN = fsadm.8
 LVMIMPORTVDOMAN = lvm_import_vdo.8
 BLKDEACTIVATEMAN = blkdeactivate.8
@@ -131,6 +125,10 @@ CLEAN_TARGETS+=$(MAN5) $(MAN7) \
 	$(MAN8) $(MAN8SO) \
 	$(MAN8:%.8=%.8_gen) $(MAN8DM) $(TESTMAN)
 
+# A hard kill skips the recipe trap, so match the temporary instead of
+# naming it: the page it sits next to depends on the goal and the tree.
+CLEAN_TARGETS += $(wildcard $(srcdir)/*_pregen-t)
+
 all: man device-mapper
 
 .PHONY: man install_man5 install_man7 install_man8 pregenerated_man
@@ -139,7 +137,7 @@ device-mapper: $(MAN8DM)
 
 man: $(MAN5) $(MAN7) $(MAN7INDEX) $(MAN7CATEGORIES) $(MAN7ARGS) $(MAN8) $(MAN8SO)
 
-all_man: man
+all_man: man device-mapper
 
 $(MAN5) $(MAN7) $(MAN7INDEX) $(MAN7CATEGORIES) $(MAN7ARGS) $(MAN8) $(MAN8SO) $(MAN8DM): Makefile
 
@@ -154,11 +152,11 @@ $(TESTMAN): $(MANGENERATOR) Makefile
 
 SEE_ALSO=$(srcdir)/see_also.end
 
-.PRECIOUS: %.8_gen
+.SECONDARY: $(MAN8:%.8=%.8_gen)
 
-%.8_gen: $(srcdir)/%.8_des $(srcdir)/%.8_end $(MANGENERATOR) $(TESTMAN) $(SEE_ALSO)
-	$(Q)set -e ; ( \
-	    if [ ! -s $(TESTMAN) ] ; then \
+%.8_gen: $(srcdir)/%.8_des $(srcdir)/%.8_end $(srcdir)/%.8_pregen \
+	 $(MANGENERATOR) $(TESTMAN) $(SEE_ALSO)
+	$(Q) if [ ! -s $(TESTMAN) ] ; then \
 		cat $(srcdir)/$(@:%.8_gen=%.8_pregen) \
 		    $(srcdir)/$(basename $@).8_end $(SEE_ALSO) ; \
 	    else \
@@ -166,8 +164,7 @@ SEE_ALSO=$(srcdir)/see_also.end
 		$(MANGENERATOR) --primary $$MANCMD $< && \
 		$(MANGENERATOR) --secondary $$MANCMD && \
 		cat $(srcdir)/$(basename $@).8_end $(SEE_ALSO) ; \
-	    fi \
-	) > $@
+	fi > $@
 
 #
 # When EDITLINE_LIBS is defined, we are compiling with libedit
@@ -284,17 +281,17 @@ checksed:
 	$(Q) $(SUBSTVARS)
 	$(Q) $(ESCAPEHYPHENS)
 
-$(MAN7INDEX): $(srcdir)/$(MAN7INDEX)_gen
+$(MAN7INDEX): $(MAN7INDEX)_gen
 	$(SHOW) "    [INDEX] $@"
 	$(Q) $(SUBSTVARS)
 	$(Q) $(ESCAPEHYPHENS)
 
-$(MAN7CATEGORIES): $(srcdir)/$(MAN7CATEGORIES)_gen
+$(MAN7CATEGORIES): $(MAN7CATEGORIES)_gen
 	$(SHOW) "    [INDEX] $@"
 	$(Q) $(SUBSTVARS)
 	$(Q) $(ESCAPEHYPHENS)
 
-$(MAN7ARGS): $(srcdir)/$(MAN7ARGS)_gen
+$(MAN7ARGS): $(MAN7ARGS)_gen
 	$(SHOW) "    [ARGS] $@"
 	$(Q) $(SUBSTVARS)
 	$(Q) $(ESCAPEHYPHENS)
@@ -305,42 +302,63 @@ $(MAN8SO): lvmconfig.8
 
 install_man5: $(MAN5)
 	$(SHOW) "    [INSTALL] $^"
-	$(Q) $(INSTALL) -d $(MAN5DIR)
+	$(Q) $(INSTALL_DIR) $(MAN5DIR)
 	$(Q) $(INSTALL_DATA) $^ $(MAN5DIR)/
 
 install_man7: $(MAN7) $(MAN7INDEX) $(MAN7CATEGORIES) $(MAN7ARGS)
 	$(SHOW) "    [INSTALL] $^"
-	$(Q) $(INSTALL) -d $(MAN7DIR)
+	$(Q) $(INSTALL_DIR) $(MAN7DIR)
 	$(Q) $(INSTALL_DATA) $^ $(MAN7DIR)/
 
 install_man8: $(MAN8) $(MAN8SO)
 	$(SHOW) "    [INSTALL] $^"
-	$(Q) $(INSTALL) -d $(MAN8DIR)
+	$(Q) $(INSTALL_DIR) $(MAN8DIR)
 	$(Q) $(INSTALL_DATA) $^ $(MAN8DIR)/
 
 install_lvm2: install_man5 install_man7 install_man8
 
 install_device-mapper: $(MAN8DM)
 	$(SHOW) "    [INSTALL] $^"
-	$(Q) $(INSTALL) -d $(MAN8DIR)
+	$(Q) $(INSTALL_DIR) $(MAN8DIR)
 	$(Q) $(INSTALL_DATA) $^ $(MAN8DIR)/
 
 install: install_lvm2 install_device-mapper
 
-install_all_man: install install_systemd_generators
+install_all_man: install
 
-# Copy generated man pages back to source tree as fallback for machines where generator doesn't work
-pregenerated_man: $(MANGENERATOR) $(TESTMAN)
-	$(SHOW) "    [GENERATE] $^"
-	$(Q) set -e ; test -s $(TESTMAN) && for i in $(srcdir)/*.8_des; do \
-		CMD=`basename $$i .8_des`; \
-		( $(MANGENERATOR) --primary $$CMD $$i && \
-		$(MANGENERATOR) --secondary $$CMD )  \
-		> $(srcdir)/$$CMD.8_pregen ; \
-	done && \
-	$(MANGENERATOR) --index --with-condition-markers $(MANALL_META) > $(srcdir)/$(MAN7INDEX)_pregen && \
-	$(MANGENERATOR) --categories --with-condition-markers $(MANALL_META) > $(srcdir)/$(MAN7CATEGORIES)_pregen && \
-	$(MANGENERATOR) --args > $(srcdir)/$(MAN7ARGS)_pregen
+# Refresh checked-in fallbacks only when explicitly requested.
+#
+# These targets are tracked files in $(srcdir), so write the page through
+# $@-t and rename it: a failed generator must leave the previous fallback
+# in place, while .DELETE_ON_ERROR would remove it and a direct redirect
+# would leave an empty page that looks newer than its inputs.
+ifneq (,$(filter pregenerated_man generate,$(MAKECMDGOALS)))
+MAN8_PREGEN := $(patsubst %.8_des,%.8_pregen,$(wildcard $(srcdir)/*.8_des))
+MAN7_PREGEN := $(addprefix $(srcdir)/,$(addsuffix _pregen,$(MAN7INDEX) $(MAN7CATEGORIES) $(MAN7ARGS)))
+
+pregenerated_man: $(MAN8_PREGEN) $(MAN7_PREGEN)
+
+.PHONY: check_man_generator
+check_man_generator: $(TESTMAN)
+	$(Q) test -s $<
+
+$(MAN8_PREGEN): $(srcdir)/%.8_pregen: $(srcdir)/%.8_des check_man_generator
+	$(SHOW) "    [GEN] $@"
+	$(Q) set -e; trap '$(RM) $@-t' EXIT; \
+	( $(MANGENERATOR) --primary $* $< && \
+	  $(MANGENERATOR) --secondary $* ) > $@-t; \
+	mv -f $@-t $@
+
+$(srcdir)/$(MAN7INDEX)_pregen: PREGEN_FLAGS = --index --with-condition-markers $(MANALL_META)
+$(srcdir)/$(MAN7CATEGORIES)_pregen: PREGEN_FLAGS = --categories --with-condition-markers $(MANALL_META)
+$(srcdir)/$(MAN7ARGS)_pregen: PREGEN_FLAGS = --args
+
+$(MAN7_PREGEN): check_man_generator
+	$(SHOW) "    [GEN] $@"
+	$(Q) set -e; trap '$(RM) $@-t' EXIT; \
+	$(MANGENERATOR) $(PREGEN_FLAGS) > $@-t; \
+	mv -f $@-t $@
+endif
 
 # Filter pregenerated index/categories pages so they only contain entries
 # for man pages enabled by the current configure (listed in MANALL).
@@ -368,31 +386,25 @@ FILTER_PREGEN = $(AWK) -v incl="$(MANALL)" \
    /^\.PD$$/{if(!has){hdr="";next}hdr=""} \
    {if(hdr!=""){printf "%s",hdr;hdr="";has=1}if(!has&&/^\.$$/)next;has=1;print}'
 
-$(MAN7INDEX)_gen: $(MANGENERATOR) $(TESTMAN) $(MANALL_META)
-	$(Q) set -e ; ( \
-	    if [ ! -s $(TESTMAN) ] ; then \
-		$(FILTER_PREGEN) $(srcdir)/$(@:%.7_gen=%.7_pregen) ; \
+$(MAN7INDEX)_gen: $(srcdir)/$(MAN7INDEX)_pregen $(MANGENERATOR) $(TESTMAN) $(MANALL_META)
+	$(Q) if [ ! -s $(TESTMAN) ] ; then \
+		$(FILTER_PREGEN) $< ; \
 	    else \
 		$(MANGENERATOR) --index $(MANALL_META) ; \
-	    fi \
-	) > $@
+	fi > $@
 
-$(MAN7CATEGORIES)_gen: $(MANGENERATOR) $(TESTMAN) $(MANALL_META)
-	$(Q) set -e ; ( \
-	    if [ ! -s $(TESTMAN) ] ; then \
-		$(FILTER_PREGEN) $(srcdir)/$(@:%.7_gen=%.7_pregen) ; \
+$(MAN7CATEGORIES)_gen: $(srcdir)/$(MAN7CATEGORIES)_pregen $(MANGENERATOR) $(TESTMAN) $(MANALL_META)
+	$(Q) if [ ! -s $(TESTMAN) ] ; then \
+		$(FILTER_PREGEN) $< ; \
 	    else \
 		$(MANGENERATOR) --categories $(MANALL_META) ; \
-	    fi \
-	) > $@
+	fi > $@
 
-$(MAN7ARGS)_gen: $(MANGENERATOR) $(TESTMAN)
-	$(Q) set -e ; ( \
-	    if [ ! -s $(TESTMAN) ] ; then \
-		cat $(srcdir)/$(@:%.7_gen=%.7_pregen) ; \
+$(MAN7ARGS)_gen: $(srcdir)/$(MAN7ARGS)_pregen $(MANGENERATOR) $(TESTMAN)
+	$(Q) if [ ! -s $(TESTMAN) ] ; then \
+		cat $< ; \
 	    else \
 		$(MANGENERATOR) --args ; \
-	    fi \
-	) > $@
+	fi > $@
 
 generate: pregenerated_man

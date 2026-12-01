@@ -11,10 +11,6 @@
 # Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
 
 #TEST_OPTS=--verbose --debug
-SHELL_PATH ?= $(SHELL)
-RM ?= rm -f
-
-subdir = $(shell pwd|sed 's,.*/,,')
 
 srcdir = @srcdir@
 top_srcdir = @top_srcdir@
@@ -33,7 +29,16 @@ CXXSOURCES := lib/runner.cpp
 CXXFLAGS += $(EXTRA_EXEC_CFLAGS)
 
 CLEAN_DIRS += dbus/__pycache__ $(LVM_TEST_RESULTS)
-ifneq (.,$(firstword $(srcdir)))
+
+# The build tree keeps its own shell link and config files only when it is
+# not the source tree; an in-tree build must neither relink nor delete them.
+# $(srcdir) is "." only when configure ran as ./configure, and is absolute
+# otherwise even for an in-tree build, so compare the resolved paths.
+ifneq ($(realpath $(srcdir)),$(realpath .))
+TEST_OUT_OF_TREE = yes
+endif
+
+ifneq (,$(TEST_OUT_OF_TREE))
 CLEAN_TARGETS += shell $(addprefix lib/,$(LIB_LVMLOCKD_CONF) $(LIB_MKE2FS_CONF))
 endif
 CLEAN_TARGETS += $(shell find -H lib -type l 2>/dev/null) \
@@ -42,9 +47,21 @@ CLEAN_TARGETS += $(shell find -H lib -type l 2>/dev/null) \
 CLEAN_TARGETS += .lib-dir-stamp .tests-stamp $(LIB) $(addprefix lib/,\
 	clvmd harness dmeventd dmsetup dmstats dmvdostats lvmpolld \
 	$(LVM_PROFILES) $(LVM_SCRIPTS) \
-	paths-installed paths-installed-t paths-common paths-common-t)
+	paths-installed paths-common)
 
 include $(top_builddir)/make.tmpl
+
+# Define macro NewLine for use in $(foreach) with 2 blank lines
+ifeq (1, $(firstword $(V)))
+define newline
+
+
+endef
+else
+define newline
+;
+endef
+endif
 
 T ?= .
 S ?= @ # never match anything by default
@@ -56,9 +73,7 @@ CLUSTER_REVERT_ON_FAIL ?=
 # Ensure basic system binaries are found even under env -i
 export PATH := $(if $(PATH),$(PATH),/usr/sbin:/usr/bin:/sbin:/bin)
 VERBOSE ?= 0
-comma = ,
 RUN := $(shell find -L $(srcdir) -regextype posix-egrep \( -path \*/shell/\*.sh -or -path \*/api/\*.sh -or -path \*/unit/\*.sh \) -and -regex "$(srcdir)/.*($(subst $(comma),|,$(T))).*" -and -not -regex "$(srcdir)/.*($(subst $(comma),|,$(S))).*" | $(SORT))
-RUN_BASE = $(subst $(srcdir)/,,$(RUN))
 
 ifeq ("@BUILD_DMEVENTD@", "yes")
 DMEVENTD_TOOLS :=\
@@ -66,7 +81,6 @@ DMEVENTD_TOOLS :=\
 endif
 
 ifeq ("@BUILD_LVMPOLLD@", "yes")
-LVMPOLLD_RUN_BASE = $(RUN_BASE)
 LVMPOLLD_NDEV_FLAVOUR = ,ndev-lvmpolld
 LVMPOLLD_UDEV_FLAVOUR = ,udev-lvmpolld
 LVMPOLLD_TOOLS :=\
@@ -74,15 +88,11 @@ LVMPOLLD_TOOLS :=\
 endif
 
 ifeq ("@BUILD_LVMLOCKD@", "yes")
-LVMLOCKD_RUN_BASE = $(RUN_BASE)
 LVMLOCKD_UDEV_FLAVOUR = ,udev-lvmlockd-test
 LVMLOCKD_TOOLS :=\
  daemons/lvmlockd/lvmlockd\
  daemons/lvmlockd/lvmlockctl
 endif
-
-# Shell quote;
-SHELL_PATH_SQ := $(subst ','\'',$(SHELL_PATH))
 
 ifeq ("@UDEV_SYNC@", "yes")
 dm_udev_synchronization = 1
@@ -143,17 +153,21 @@ help:
 	@echo "  G			Group category for check_cluster (e.g. basic, basic,standard)."
 	@echo "  C			Config file for check_cluster (e.g. cluster/configs/foo.conf)."
 
-COMMA := ,
-
 # Test wrappers and helper scripts are staged root-owned inside each
 # test directory by inittest.sh; the build tree stays owned by the
 # developer.
 # $(1) = flavour string, $(2) = optional --only override (default: $(T))
 define run_check
-	VERBOSE=$(VERBOSE) ./lib/runner \
+	$(SHOW) "    [TEST] $(1)"
+	$(Q) VERBOSE=$(VERBOSE) ./lib/runner \
 		--testdir . --outdir $(LVM_TEST_RESULTS) \
 		--flavours $(1) --only $(or $(2),$(T)) --skip $(S)
 endef
+
+# Assembled as the rules appear below: a check for a daemon that this build
+# does not have is not defined at all, and .PHONY must not invent it.
+CHECK_TARGETS = check check_system check_local check_local_extended \
+	check_devicesfile check_scripts check_cluster
 
 check: .tests-stamp
 	$(call run_check,ndev-vanilla$(LVMPOLLD_NDEV_FLAVOUR))
@@ -168,10 +182,8 @@ check_local_extended: .tests-stamp
 	$(call run_check,ndev-vanilla-extended)
 
 ifeq ("@BUILD_LVMPOLLD@", "yes")
+CHECK_TARGETS += check_lvmpolld
 check_lvmpolld: .tests-stamp
-	$(call run_check,ndev-lvmpolld)
-
-check_all_lvmpolld: .tests-stamp
 	$(call run_check,ndev-lvmpolld)
 endif
 
@@ -179,15 +191,18 @@ check_devicesfile: .tests-stamp
 	$(call run_check,ndev-devicesfile)
 
 ifeq ("@BUILD_LVMLOCKD@", "yes")
+CHECK_TARGETS += check_lvmlockd_sanlock check_lvmlockd_dlm \
+	check_lvmlockd_idm check_lvmlockd_test
 check_lvmlockd_sanlock: .tests-stamp
 	$(call run_check,udev-lvmlockd-sanlock)
 
 check_lvmlockd_dlm: .tests-stamp
-	$(call run_check,udev-lvmlockd-dlm,shell/aa-lvmlockd-dlm-prepare.sh$(COMMA)$(T)$(COMMA)shell/zz-lvmlockd-dlm-remove.sh)
+	$(call run_check,udev-lvmlockd-dlm,shell/aa-lvmlockd-dlm-prepare.sh$(comma)$(T)$(comma)shell/zz-lvmlockd-dlm-remove.sh)
 
 check_lvmlockd_idm: .tests-stamp lib/idm_inject_failure
-	$(INSTALL_PROGRAM) lib/idm_inject_failure $(EXECDIR)
-	$(call run_check,udev-lvmlockd-idm,shell/aa-lvmlockd-idm-prepare.sh$(COMMA)$(T)$(COMMA)shell/zz-lvmlockd-idm-remove.sh)
+	$(SHOW) "    [INSTALL] lib/idm_inject_failure"
+	$(Q) $(INSTALL_PROGRAM) lib/idm_inject_failure $(EXECDIR)
+	$(call run_check,udev-lvmlockd-idm,shell/aa-lvmlockd-idm-prepare.sh$(comma)$(T)$(comma)shell/zz-lvmlockd-idm-remove.sh)
 
 check_lvmlockd_test: .tests-stamp
 	$(call run_check,udev-lvmlockd-test)
@@ -249,6 +264,8 @@ run-unit-test unit-test unit/unit-test:
 	@echo "    [MAKE] $(@F)"
 	$(Q) $(MAKE) -C $(top_builddir) $(@F)
 
+.PHONY: $(CHECK_TARGETS) run-unit-test unit-test unit/unit-test
+
 DATADIR := $(datadir)/lvm2-testsuite
 EXECDIR := $(libexecdir)/lvm2-testsuite
 
@@ -286,7 +303,7 @@ LIB_LINK_NOT := invalid fail should
 LIB_LOCAL := paths runner
 LIB_NOT := not
 LIB_WRAPPERS := lvm-wrapper dm-wrapper lvm_vdo_wrapper
-LIB_SHARED := check aux inittest utils get $(LIB_WRAPPERS)
+LIB_SCRIPTS := check aux inittest utils get $(LIB_WRAPPERS)
 LIB_CONF := $(LIB_LVMLOCKD_CONF) $(LIB_MKE2FS_CONF)
 LIB_DATA := $(LIB_FLAVOURS) dm-version-expected version-expected
 LIB_EXEC := $(LIB_NOT) dmsecuretest dlclose_test dmeventd-client gen_data_blocks
@@ -294,23 +311,27 @@ LVM_SCRIPTS := blkdeactivate fsadm lvresize_fs_helper lvm_import_vdo
 
 install: .tests-stamp lib/paths-installed
 	$(SHOW) "    [INSTALL] tests"
-	$(Q) $(INSTALL_DIR) $(DATADIR)/{shell,api,unit,lib,dbus} $(EXECDIR)
-	$(Q) $(INSTALL_DATA) shell/*.sh $(DATADIR)/shell
-	$(Q) $(INSTALL_DATA) api/*.sh $(DATADIR)/api
-	$(Q) $(INSTALL_DATA) unit/*.sh $(DATADIR)/unit
+	$(Q) $(INSTALL_DIR) $(DATADIR)/shell $(DATADIR)/api $(DATADIR)/unit \
+		$(DATADIR)/lib $(DATADIR)/dbus $(EXECDIR)
+	$(Q) $(INSTALL_DATA) $(srcdir)/shell/*.sh $(DATADIR)/shell
+	$(Q) $(INSTALL_DATA) $(srcdir)/api/*.sh $(DATADIR)/api
+	$(Q) $(INSTALL_DATA) $(srcdir)/unit/*.sh $(DATADIR)/unit
 	$(Q)- $(INSTALL_PROGRAM) unit/unit-test $(DATADIR)/unit
-	$(Q)- $(INSTALL_PROGRAM) dbus/*.py $(DATADIR)/dbus/
+	$(Q)- $(INSTALL_PROGRAM) $(srcdir)/dbus/*.py $(DATADIR)/dbus/
 	$(Q) $(INSTALL_DATA) lib/paths-installed $(DATADIR)/lib/paths
 	$(Q) cd lib &&\
 		$(INSTALL_DATA) $(LIB_DATA) $(LIB_CONF) $(DATADIR)/lib
 	$(Q) cd lib &&\
-		$(INSTALL_SCRIPT) $(LIB_SHARED) $(DATADIR)/lib
+		$(INSTALL_SCRIPT) $(LIB_SCRIPTS) $(DATADIR)/lib
 	$(Q) cd lib &&\
 		$(INSTALL_PROGRAM) -D $(LIB_EXEC) $(EXECDIR)
 	$(Q) cd $(abs_top_srcdir)/conf &&\
 		$(INSTALL_DATA) $(LVM_PROFILES) $(DATADIR)/lib
-	$(Q) cd $(DATADIR)/lib &&\
-		$(foreach FILE, $(CMDS), $(LN_S) -f lvm-wrapper $(FILE) $(newline))
+	$(Q) cd $(DATADIR)/lib && $(LN_S) -f lvm-wrapper lvm && \
+		while IFS= read -r command; do \
+			[ -n "$$command" ] || continue; \
+			$(LN_S) -f lvm-wrapper "$$command"; \
+		done < $(abs_top_builddir)/tools/.commands
 	$(Q) cd $(EXECDIR) &&\
 		$(foreach FILE, $(LIB_LINK_NOT), $(LN_S) -f $(LIB_NOT) $(FILE) $(newline))
 	$(Q) $(INSTALL_PROGRAM) -D lib/runner $(bindir)/lvm2-testsuite
@@ -401,13 +422,12 @@ lib/version-expected: $(top_srcdir)/VERSION .lib-dir-stamp
 lib/dm-version-expected: $(top_srcdir)/VERSION_DM .lib-dir-stamp
 	$(Q) cut -f 1 -d ' ' <$< >$@
 
-CMDS := lvm $(shell cat $(top_builddir)/tools/.commands 2>/dev/null)
-LIB := $(addprefix lib/, $(LVM_SCRIPTS) $(LIB_SHARED) $(LIB_LOCAL) $(LIB_EXEC) $(LIB_LINK_NOT) $(LIB_DATA))
+LIB := $(addprefix lib/, $(LVM_SCRIPTS) $(LIB_SCRIPTS) $(LIB_LOCAL) $(LIB_EXEC) $(LIB_LINK_NOT) $(LIB_DATA))
 
 .tests-stamp: .lib-dir-stamp $(LIB) $(SUBDIRS)
 	$(SHOW) "    [TESTS-STAMP]"
-ifneq (.,$(firstword $(srcdir)))
-	$(SHOW) "    Linking tests to builddir."
+ifneq (,$(TEST_OUT_OF_TREE))
+	$(SHOW) "    [LN] $(srcdir)/shell"
 	$(Q) $(LN_S) -f $(srcdir)/shell
 endif
 	$(Q) $(MKDIR_P) -m a=rwx $(LVM_TEST_RESULTS)
@@ -420,16 +440,15 @@ endif
 	$(Q) $(LN_S) -f dm-wrapper lib/dmsetup
 	$(Q) $(LN_S) -f dm-wrapper lib/dmstats
 	$(Q) $(LN_S) -f dm-wrapper lib/dmvdostats
-	$(Q) $(foreach FILE, $(CMDS), $(LN_S) -f lvm-wrapper lib/$(FILE) $(newline))
+	$(Q) $(LN_S) -f lvm-wrapper lib/lvm
+	$(Q) while IFS= read -r command; do \
+		[ -n "$$command" ] || continue; \
+		$(LN_S) -f lvm-wrapper "lib/$$command"; \
+	done < $(abs_top_builddir)/tools/.commands
 	$(Q) $(foreach FILE, $(LVM_TOOLS), $(LN_S) -f $(abs_top_builddir)/$(FILE) lib/ $(newline))
 	$(Q) $(LN_S) -f $(addprefix $(abs_top_srcdir)/conf/, $(LVM_PROFILES)) lib/
-ifneq (.,$(firstword $(srcdir)))
+ifneq (,$(TEST_OUT_OF_TREE))
 	$(Q) $(LN_S) -f $(addprefix $(abs_top_srcdir)/test/lib/,\
 			$(LIB_LVMLOCKD_CONF) $(LIB_MKE2FS_CONF)) lib/
 endif
 	$(Q) touch $@
-
-Makefile: $(srcdir)/Makefile.in $(top_builddir)/config.status
-	cd $(top_builddir) && $(SHELL) ./config.status $(subdir)/$@
-
-.NOTPARALLEL:

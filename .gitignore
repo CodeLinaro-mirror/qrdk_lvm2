@@ -4,6 +4,9 @@
 *.7_gen
 *.8_gen
 *.a
+*.analyze
+*.cflow
+*.cppcheck
 *.d
 *.o
 *.orig
@@ -12,19 +15,33 @@
 *.pyc
 *.pyo
 *.rej
+*.rtree
+*.rxref
 *.so
 *.so.*
 *.sw*
 *.su
 *.patch
+*.tree
+*.xref
 *~
 
 # gcov files:
 *.gcda
 *.gcno
 
+# Temporaries of the build generators: each one is renamed into place
+# on success, so only a failure or an interrupt leaves it behind.
+/conf/example.conf.in-t
+/conf/lvmlocal.conf.in-t
+*.7_pregen-t
+*.8_pregen-t
+*.po-t
+*.tgz-list
+
 .export.sym
 .exported_symbols_generated
+.exported_symbols_generated-t
 .gdb_history
 
 Makefile

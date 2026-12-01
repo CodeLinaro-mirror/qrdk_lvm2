@@ -74,9 +74,10 @@ include $(top_builddir)/libdm/make.tmpl
 
 PROGS_CFLAGS = $(UDEV_CFLAGS)
 
-device-mapper: $(TARGETS)
+device-mapper: $(TARGETS) dm-tools.device-mapper
 
-dm-tools.device-mapper: device-mapper
+dm-tools.device-mapper: $(TARGETS)
+dm-tools.cflow: $(CFLOW_LIST_TARGET)
 
 libdevmapper.$(LIB_SUFFIX) libdevmapper.$(LIB_SUFFIX).$(LIB_VERSION): $(LIB_SHARED)
 	$(SHOW) "    [LN] $<"
@@ -105,13 +106,14 @@ endif
 # also the older symbol is built-in
 .symver_check: $(LIB_SHARED)
 	$(SHOW) "    [CHECK] $<"
-	$(Q) if $(READELF) -Ws $< | grep -q dm_stats_create_region@@; then \
-	SYM=$$($(READELF) -Ws $< | grep dm_stats_create_region@DM_1_02_106); \
-	if test -n "$$SYM"; then touch $@; \
-	else echo >&2 "Missing versioned symbols in $<"; false; fi; \
-	else touch $@; fi
+	$(Q) set -e; SYMBOLS=$$($(READELF) -Ws $<); \
+	if printf '%s\n' "$$SYMBOLS" | $(GREP) -q dm_stats_create_region@@; then \
+		printf '%s\n' "$$SYMBOLS" | $(GREP) -q dm_stats_create_region@DM_1_02_106 || \
+			{ echo >&2 "Missing versioned symbols in $<"; exit 1; }; \
+	fi; \
+	touch $@
 
-.PHONY: install_dynamic install_static install_include \
+.PHONY: install_dynamic install_static install_include install_lvm2 \
 	install_ioctl install_ioctl_static \
 	install_pkgconfig
 
@@ -155,6 +157,7 @@ install_ioctl_static: $(LIB_STATIC)
 	$(Q) $(INSTALL_DATA) -D $< $(usrlibdir)/$(<F)
 
 ifneq ("@SANITIZER@", "no")
+.PHONY: install_lib_shared_san
 install_ioctl: install_lib_shared_san
 install_lib_shared_san: $(LIB_SHARED_SAN)
 	$(SHOW) "    [INSTALL] $<"
@@ -163,7 +166,7 @@ install_lib_shared_san: $(LIB_SHARED_SAN)
 	$(Q) $(LN_S) -f $(USRLIB_RELPATH)$(<F).$(LIB_VERSION_DM) $(usrlibdir)/$(<F)
 endif
 
-CLEAN_TARGETS += ioctl/libdevmapper.a \
+CLEAN_TARGETS += $(interface)/libdevmapper.a \
 	$(SAN_OBJECTS) \
 	$(LIB_SHARED_SAN) $(LIB_SHARED_SAN).$(LIB_VERSION_DM) \
 	$(LIB_SAN) $(LIB_SAN).$(LIB_VERSION_DM)
