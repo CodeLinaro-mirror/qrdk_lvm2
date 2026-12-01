@@ -821,8 +821,16 @@ static int _vg_is_registered_by_host_id(struct cmd_context *cmd, struct volume_g
 				_format_host_id_keys(found_keys, found_count, host_id, keybuf, sizeof(keybuf));
 				log_warn("WARNING: Multiple keys registered for local host_id %d on %s: %s.",
 					 host_id, dev_name(dev), keybuf);
+				/*
+				 * Prefer the key matching the known generation
+				 * for a sanlock VG.  For any other VG (dlm or
+				 * local), the key derived from host_id always
+				 * has generation zero, so prefer that key.
+				 */
 				if (sanlock_gen)
 					found_key = _find_key_by_gen(found_keys, found_count, host_id, sanlock_gen);
+				else if (!vg_is_sanlock(vg))
+					found_key = _find_key_by_gen(found_keys, found_count, host_id, 0);
 			}
 		}
 
@@ -899,8 +907,24 @@ int vg_is_registered(struct cmd_context *cmd, struct volume_group *vg, uint64_t 
 		if (!_get_our_key(cmd, vg, local_key, local_host_id, our_key_buf, &our_key_val))
 			return_0;
 
-		if (!_vg_is_registered_by_key(cmd, vg, our_key_val, &partial))
-			return_0;
+		if (local_key) {
+			/* the key is an explicitly configured pr_key */
+			if (!_vg_is_registered_by_key(cmd, vg, our_key_val, &partial))
+				return_0;
+		} else {
+			/*
+			 * The key is derived from host_id and is always
+			 * generation zero.  Search by host_id (like the
+			 * sanlock path above) so that multiple keys
+			 * registered for the local host_id, e.g. a stale
+			 * key with an old generation, are reported.
+			 */
+			if (!_vg_is_registered_by_host_id(cmd, vg, local_host_id, &found_key, &found_gen, &partial, 0))
+				return_0;
+
+			if (found_key)
+				our_key_val = found_key;
+		}
 
 		if (our_key_ret)
 			*our_key_ret = our_key_val;
@@ -1584,9 +1608,20 @@ int persist_check(struct cmd_context *cmd, struct volume_group *vg)
 				continue;
 			}
 
-			if (found_key_val && have_sanlock_gen && current_sanlock_gen &&
-			    found_keys && found_key_count > 1) {
-				uint64_t gen_key = _find_key_by_gen(found_keys, found_key_count, local_host_id, current_sanlock_gen);
+			if (found_key_val && found_keys && found_key_count > 1) {
+				uint64_t gen_key = 0;
+
+				/*
+				 * With multiple keys registered for the local
+				 * host_id, prefer the key matching the current
+				 * generation for a sanlock VG.  For any other VG
+				 * (dlm or local), a key derived from host_id
+				 * always has generation zero, so prefer that key.
+				 */
+				if (have_sanlock_gen && current_sanlock_gen)
+					gen_key = _find_key_by_gen(found_keys, found_key_count, local_host_id, current_sanlock_gen);
+				else if (!vg_is_sanlock(vg))
+					gen_key = _find_key_by_gen(found_keys, found_key_count, local_host_id, 0);
 				if (gen_key)
 					found_key_val = gen_key;
 			}
