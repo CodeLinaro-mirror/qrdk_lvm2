@@ -31,10 +31,16 @@ grep "Duplicate device name found on input" err
 for mdatype in $mdatypes
 do
 # pvcreate (lvm$mdatype) refuses to overwrite an mounted filesystem (bz168330)
+# pvcreate prompts to wipe the fs signature; the prompt is declined
+# (stdin is closed in tests), so the command fails at the signature wipe.
 	test ! -d mnt && mkdir mnt
 	if mke2fs "$dev1"; then
 		mount "$dev1" mnt
 		not pvcreate -M$mdatype "$dev1" 2>err
+		grep "Aborted wiping of ext2" err
+		# with the wipe approved, the command still fails to
+		# exclusively open the mounted dev
+		not pvcreate -y -M$mdatype "$dev1" 2>err
 		grep "Can't open $dev1 exclusively.  Mounted filesystem?" err
 		umount "$dev1"
 		# wipe the filesystem signature for next
