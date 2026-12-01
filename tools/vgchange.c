@@ -1941,7 +1941,7 @@ static int _vgchange_setpersist_single(struct cmd_context *cmd, const char *vg_n
 		}
 	}
 
-	if (vg->lock_args && !lockd_lockargs_get_meta_flags(vg->lock_args, &lock_args_flags)) {
+	if (vg->lock_args && !lockd_lockargs_get_meta_flags(vg->lock_type, vg->lock_args, &lock_args_flags)) {
 		log_error("Cannot change VG when lock_args containing unknown settings.");
 		return ECMD_FAILED;
 	}

@@ -234,7 +234,13 @@ static int _lockd_lockargs_get_version(char *str, unsigned int *major, unsigned 
 	return 0; /* success */
 }
 
-int lockd_lockargs_get_meta_flags(const char *str, uint32_t *flags)
+/*
+ * Parse the lock_args string from VG metadata for the meta settings.
+ * Only sanlock lock_args include the settings; dlm lock_args are
+ * <version>:<cluster name>, where the cluster name is not a setting,
+ * so for dlm only the version is parsed.
+ */
+int lockd_lockargs_get_meta_flags(const char *lock_type, const char *str, uint32_t *flags)
 {
 	char buf[PATH_MAX];
 	char *argv[MAX_LOCKARGS];
@@ -249,8 +255,11 @@ int lockd_lockargs_get_meta_flags(const char *str, uint32_t *flags)
 	split_line(buf, &argc, argv, MAX_LOCKARGS, ':');
 
 	for (i = 0; i < argc; i++) {
-		if (!i && !_lockd_lockargs_get_version(argv[i], NULL, NULL, NULL))
+		if (!i && !_lockd_lockargs_get_version(argv[i], NULL, NULL, NULL)) {
 			*flags |= LOCKARGS_VERSION;
+			if (lock_type && strcmp(lock_type, "sanlock"))
+				break;
+		}
 		else if ((i == 1) && !strcmp(argv[i], "lvmlock"))
 			*flags |= LOCKARGS_LVMLOCK;
 		else if (!strcmp(argv[i], "persist"))
@@ -1681,7 +1690,7 @@ int lockd_start_vg(struct cmd_context *cmd, struct volume_group *vg, int *exists
 	if (cmd->lockopt & LOCKOPT_NOWATCHDOG) {
 		uint32_t lock_args_flags = 0;
 
-		if (!vg->lock_args || !lockd_lockargs_get_meta_flags(vg->lock_args, &lock_args_flags) ||
+		if (!vg->lock_args || !lockd_lockargs_get_meta_flags(vg->lock_type, vg->lock_args, &lock_args_flags) ||
 		    !(lock_args_flags & LOCKARGS_NOTIMEOUT)) {
 			log_error("VG %s lockstart failed: --lockopt nowatchdog requires setlockargs notimeout", vg->name);
 			return 0;
