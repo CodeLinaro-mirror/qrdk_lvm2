@@ -26,7 +26,14 @@ static int _passes_deviceid_filter(struct cmd_context *cmd, struct dev_filter *f
 	if (!cmd->enable_devices_file && !cmd->enable_devices_list)
 		return 1;
 
-	if (cmd->filter_deviceid_skip)
+	/*
+	 * filter_deviceid_skip is set by commands that add new devs to the
+	 * devices file, so that their dev args are not rejected for not
+	 * already being in the devices file.  It does not apply to a
+	 * --devices list, which restricts the devs a command can use, and
+	 * is not extended by the command.
+	 */
+	if (cmd->filter_deviceid_skip && !cmd->enable_devices_list)
 		return 1;
 
 	if (dev->flags & DEV_MATCHED_USE_ID)
