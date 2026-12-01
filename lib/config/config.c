@@ -1789,6 +1789,47 @@ static int _copy_one_line(const char *comment, char *line, int *pos, int len)
 	return i;
 }
 
+/*
+ * A comment may name a directory that is only known at configure time and
+ * carries the same @DEFAULT_SYS_DIR@ token as an unconfigured default value.
+ * config.status replaces that token when the shipped config file is
+ * generated, so only the unconfigured dump may emit it; every other dump
+ * shows the directory this command uses.
+ */
+static const char *_expand_comment(const struct config_def_tree_spec *spec, const char *text)
+{
+	static const char token[] = "@DEFAULT_SYS_DIR@";
+	const char *system_dir = spec->cmd->system_dir;
+	const char *start, *p;
+	size_t system_dir_len = strlen(system_dir);
+	size_t size = strlen(text) + 1;
+	size_t n;
+	char *out, *o;
+
+	if (spec->unconfigured || !strstr(text, token))
+		return text;
+
+	for (p = text; (p = strstr(p, token)); p += sizeof(token) - 1)
+		size += system_dir_len;
+
+	if (!(out = dm_pool_alloc(spec->cmd->mem, size))) {
+		log_error("Failed to allocate memory for a configuration comment.");
+		return NULL;
+	}
+
+	o = out;
+	for (start = text; (p = strstr(start, token)); start = p + sizeof(token) - 1) {
+		n = (size_t) (p - start);
+		memcpy(o, start, n);
+		o += n;
+		memcpy(o, system_dir, system_dir_len);
+		o += system_dir_len;
+	}
+	strcpy(o, start);
+
+	return out;
+}
+
 static int _get_config_node_version(uint16_t version_enc, char *version)
 {
 	if (dm_snprintf(version, 9, "%u.%u.%u",
@@ -1843,12 +1884,16 @@ static int _out_prefix_fn(const struct dm_config_node *cn, const char *line, voi
 		if (cfg_def->comment) {
 			int pos = 0;
 			while (_copy_one_line(cfg_def->comment, commentline, &pos, strlen(cfg_def->comment))) {
+				const char *comment;
+
 				if ((commentline[0] == '#') && (strlen(commentline) == 1)) {
 					if (!out->tree_spec->withspaces)
 						continue;
 					commentline[0] = '\0';
 				}
-				fprintf(out->fp, "%s#%s%s\n", line, commentline[0] ? " " : "", commentline);
+				if (!(comment = _expand_comment(out->tree_spec, commentline)))
+					return_0;
+				fprintf(out->fp, "%s#%s%s\n", line, commentline[0] ? " " : "", comment);
 				/* withsummary prints only the first comment line. */
 				if (!out->tree_spec->withcomments)
 					break;
@@ -1930,6 +1975,7 @@ static int _out_line_list(const struct dm_config_node *cn, const char *line, str
 	const struct cfg_def_item *cfg_def = NULL;
 	int pos = 0;
 	const char *val = NULL;
+	const char *summary_text = summary;
 
 	if (!cn->v)
 		return 1;
@@ -1944,8 +1990,11 @@ static int _out_line_list(const struct dm_config_node *cn, const char *line, str
 		if (out->tree_spec->withversions && !_get_config_node_version(cfg_def->since_version, version))
 			return_0;
 
-		if (out->tree_spec->withsummary && cfg_def->comment)
+		if (out->tree_spec->withsummary && cfg_def->comment) {
 			_copy_one_line(cfg_def->comment, summary, &pos, strlen(cfg_def->comment));
+			if (!(summary_text = _expand_comment(out->tree_spec, summary)))
+				return_0;
+		}
 	}
 
 	if (out->tree_spec->type != CFG_DEF_TREE_LIST) {
@@ -1954,9 +2003,9 @@ static int _out_line_list(const struct dm_config_node *cn, const char *line, str
 	}
 
 	fprintf(out->fp, "%s%s%s%s%s%s%s%s\n", config_path, val ? val : "",
-		*summary || out->tree_spec->withversions ? " - ": "",
-		*summary ? summary : "",
-		*summary ? " " : "",
+		*summary_text || out->tree_spec->withversions ? " - ": "",
+		*summary_text ? summary_text : "",
+		*summary_text ? " " : "",
 		out->tree_spec->withversions ? "[" : "",
 		out->tree_spec->withversions ? version : "",
 		out->tree_spec->withversions ? "]" : "");
@@ -2080,6 +2129,7 @@ int config_write(struct dm_config_tree *cft,
 		.tree_spec = tree_spec,
 		.mem = cft->mem
 	};
+	const char *preamble;
 	int free_fp = 1;
 	int r = 1;
 
@@ -2094,10 +2144,20 @@ int config_write(struct dm_config_tree *cft,
 
 	log_verbose("Dumping configuration to %s", file);
 
-	if (tree_spec->withgeneralpreamble)
-		fprintf(baton.fp, CFG_PREAMBLE_GENERAL);
-	if (tree_spec->withlocalpreamble)
-		fprintf(baton.fp, CFG_PREAMBLE_LOCAL);
+	if (tree_spec->withgeneralpreamble) {
+		if (!(preamble = _expand_comment(tree_spec, CFG_PREAMBLE_GENERAL))) {
+			r = 0;
+			goto_out;
+		}
+		fprintf(baton.fp, "%s", preamble);
+	}
+	if (tree_spec->withlocalpreamble) {
+		if (!(preamble = _expand_comment(tree_spec, CFG_PREAMBLE_LOCAL))) {
+			r = 0;
+			goto_out;
+		}
+		fprintf(baton.fp, "%s", preamble);
+	}
 
 	if (!argc) {
 		if (!dm_config_write_node_out(cft->root, &_out_spec, &baton)) {
@@ -2117,6 +2177,7 @@ int config_write(struct dm_config_tree *cft,
 		argv++;
 	}
 
+out:
 	if (free_fp && baton.fp && dm_fclose(baton.fp)) {
 		stack;
 		r = 0;
