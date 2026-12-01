@@ -83,7 +83,7 @@ int vg_is_sanlock(const struct volume_group *vg);
 
 void lockd_lockopt_get_flags(const char *str, uint32_t *flags, int *retries, int *removeretry);
 int lockd_lockargs_get_user_flags(const char *str, uint32_t *flags);
-int lockd_lockargs_get_meta_flags(const char *str, uint32_t *flags);
+int lockd_lockargs_get_meta_flags(const char *lock_type, const char *str, uint32_t *flags);
 
 /* lvmlockd connection and communication */
 
@@ -188,7 +188,7 @@ static inline int lockd_lockargs_get_user_flags(const char *str, uint32_t *flags
 	return 0;
 }
 
-static inline int lockd_lockargs_get_meta_flags(const char *str, uint32_t *flags)
+static inline int lockd_lockargs_get_meta_flags(const char *lock_type, const char *str, uint32_t *flags)
 {
 	*flags = 0;
 	return 0;
