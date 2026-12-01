@@ -74,6 +74,23 @@ node1_vgremove_retry() {
     done
 }
 
+# Wait for a rebooted node to become reachable again over ssh.
+wait_for_node_num() {
+    local nodenum=$1
+    local timeout="${2:-180}"
+
+    for i in $(seq 1 $timeout); do
+        if noden ${nodenum} true 2>/dev/null; then
+            echo "Node ${nodenum} reachable after ${i}s"
+            return 0
+        fi
+        sleep 1
+    done
+
+    echo "ERROR: Node ${nodenum} not reachable within ${timeout}s"
+    exit 1
+}
+
 DEV_TYPES=""
 [ "${CLUSTER_NUM_SCSI:-0}" -ge 2 ]     && DEV_TYPES="$DEV_TYPES scsi"
 [ "${CLUSTER_NUM_NVME:-0}" -ge 2 ]     && DEV_TYPES="$DEV_TYPES nvme"
@@ -224,14 +241,45 @@ node2 not lvremove -y testvg/lv2
 node1 lvchange -an testvg/lv1
 node1 lvremove testvg/lv1
 
-# node2 still holds an LV lock on lv2
-# this retries until the node2 has been
-# reset by the watchdog after host_fail_timeout
+# node2 still holds an LV lock on lv2.
+#
+# With sanlock, node2 has lost its storage lease after being fenced
+# (its PR key was removed, so it can no longer write to the devices),
+# and the watchdog resets it after host_fail_timeout; retry until the
+# reset has happened and the lock is free.
+#
+# With dlm there is no storage lease and no watchdog: the fenced host
+# is not reset automatically, and the dlm locks it holds are not
+# released until it leaves the cluster.  Recover it explicitly by
+# rebooting it, as an admin would need to.
 # TODO: should tests with node recovery delays
 # be moved to another test file?
-while ! node1 lvremove testvg/lv2; do
-        sleep 1
-done
+if [ "$CLUSTER_LOCK_TYPE" = "sanlock" ]; then
+        while ! node1 lvremove testvg/lv2; do
+                sleep 1
+        done
+else
+        # Force reboot skips systemd shutdown services, so no LVM
+        # commands run during shutdown on the fenced node (whose I/O
+        # to the VG devices fails); this matches the hard reset that
+        # the watchdog performs with sanlock.
+        node2 sync
+        node2 "systemctl reboot --force" || true
+        sleep 5
+        wait_for_node_num 2
+        node2 udevadm settle --timeout=30
+
+        for i in $(seq 1 120); do
+                if node1 lvremove testvg/lv2; then
+                        break
+                fi
+                if [ "$i" = "120" ]; then
+                        echo "ERROR: node2 dlm locks not released after reboot"
+                        exit 1
+                fi
+                sleep 1
+        done
+fi
 
 node1_vgremove_retry
 
