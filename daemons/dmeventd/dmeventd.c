@@ -276,6 +276,27 @@ enum {
  * - _thread_registry: Active threads (REGISTERING, RUNNING, GRACE_PERIOD)
  * - _thread_registry_unused: Terminated threads (DONE only)
  */
+
+/*
+ * Device name and uuid bounds. The daemon copies them out of the
+ * kernel dm ioctl buffers, so keep in sync with DM_NAME_LEN and
+ * DM_UUID_LEN there; like NAME_LEN in lib/lvm-string.h, they are
+ * defined here instead of including a private libdm header.
+ */
+#define NAME_LEN 128
+#define UUID_LEN 129
+
+/*
+ * Device identity as queried from the kernel, see _query_device_data().
+ * The event_nr is used only by the caller that arms a new wait task;
+ * the copies kept in a thread carry it unused.
+ */
+struct device_data {
+	char name[NAME_LEN];
+	int major, minor;
+	uint32_t event_nr;
+};
+
 struct thread_status {
 	struct dm_list list;		/* Protected by _global_mutex */
 
@@ -287,11 +308,7 @@ struct thread_status {
 	pthread_cond_t grace_cond;	/* Condition variable for grace period */
 	struct dso_data *dso_data;	/* DSO ref (immutable, ref counted) */
 	void *dso_private;		/* DSO private (DSO responsibility) */
-	struct {			/* Device info (immutable after init) */
-		char *uuid;
-		char *name;
-		int major, minor;
-	} device;
+	char uuid[UUID_LEN];		/* Device uuid, immutable lookup key */
 	struct dm_task *wait_task;	/* DM task (immutable after init) */
 	uint64_t inode;			/* Device inode (immutable after init) */
 	unsigned used;			/* Debug counter (no sync needed) */
@@ -304,6 +321,7 @@ struct thread_status {
 	int events;			/* Event filter bitfield */
 	int pending;			/* Event filter change pending */
 	int processing;			/* Event processing in progress flag */
+	struct device_data device;	/* Device identity passed to the DSO */
 	time_t next_time;		/* Next timeout timestamp */
 	unsigned timeout;		/* Timeout interval in seconds */
 };
@@ -517,8 +535,6 @@ static void _free_thread_status(struct thread_status *thread)
 	pthread_cond_destroy(&thread->grace_cond);
 	pthread_mutex_destroy(&thread->mutex);
 
-	free(thread->device.uuid);
-	free(thread->device.name);
 	free(thread);
 }
 
@@ -544,12 +560,13 @@ static struct thread_status *_alloc_thread_status(const struct message_data *dat
 	if (!dm_task_set_uuid(thread->wait_task, data->device_uuid))
 		goto_out;
 
-	if (!(thread->device.uuid = strdup(data->device_uuid)))
-		goto_out;
+	/* _register_for_event() checked it fits */
+	dm_strncpy(thread->uuid, data->device_uuid,
+		   sizeof(thread->uuid));
 
 	/* Until real name resolved, use UUID */
-	if (!(thread->device.name = strdup(data->device_uuid)))
-		goto_out;
+	dm_strncpy(thread->device.name, data->device_uuid,
+		   sizeof(thread->device.name));
 
 	/* Initialize per-thread mutex */
 	if (pthread_mutex_init(&thread->mutex, NULL)) {
@@ -789,12 +806,6 @@ static int _unlock_thread(struct thread_status *thread)
 	return pthread_mutex_unlock(&thread->mutex);
 }
 
-struct device_data {
-	char *name;
-	int major, minor;
-	uint32_t event_nr;
-};
-
 /*
  * Check, if a device exists and read its identity.
  * Runs an ioctl, so it must not be called with thread->mutex held.
@@ -821,8 +832,11 @@ static int _query_device_data(const char *uuid, struct device_data *dd)
 	if (!dmi.exists)
 		goto fail;
 
-	if (!(dd->name = strdup(dm_task_get_name(dmt))))
-		goto fail;
+	/*
+	 * dm_task_get_name() points into the kernel's dm_ioctl buffer, where
+	 * the name is always NUL-terminated and no longer than NAME_LEN.
+	 */
+	dm_strncpy(dd->name, dm_task_get_name(dmt), sizeof(dd->name));
 
 	dd->major = dmi.major;
 	dd->minor = dmi.minor;
@@ -835,16 +849,6 @@ fail:
 	return ret;
 }
 
-/* Store queried device data, takes over dd->name. */
-static void _apply_device_data(struct thread_status *ts, struct device_data *dd)
-{
-	free(ts->device.name);
-	ts->device.name = dd->name;
-	ts->device.major = dd->major;
-	ts->device.minor = dd->minor;
-	dm_task_set_event_nr(ts->wait_task, dd->event_nr);
-}
-
 static struct dm_task *_get_device_status(const struct thread_status *ts)
 {
 	struct dm_task *dmt;
@@ -852,7 +856,7 @@ static struct dm_task *_get_device_status(const struct thread_status *ts)
 	if (!(dmt = dm_task_create(DM_DEVICE_STATUS)))
 		return_NULL;
 
-	if (!dm_task_set_uuid(dmt, ts->device.uuid)) {
+	if (!dm_task_set_uuid(dmt, ts->uuid)) {
 		dm_task_destroy(dmt);
 		return_NULL;
 	}
@@ -941,7 +945,7 @@ static struct thread_status *_lookup_thread_status(const struct message_data *da
 	dm_list_iterate_items(thread, &_thread_registry) {
 		_lock_thread(thread);
 		if ((thread->status < DM_THREAD_GRACE_PERIOD) &&
-		    !strcmp(data->device_uuid, thread->device.uuid))
+		    !strcmp(data->device_uuid, thread->uuid))
 			return thread; /* Return with both mutexes held */
 		_unlock_thread(thread);
 	}
@@ -969,7 +973,7 @@ static struct thread_status *_lookup_grace_thread_status(const struct message_da
 		 */
 		if ((thread->status == DM_THREAD_GRACE_PERIOD) &&
 		    thread->inode &&
-		    !strcmp(data->device_uuid, thread->device.uuid) &&
+		    !strcmp(data->device_uuid, thread->uuid) &&
 		    !strcmp(data->dso_name, thread->dso_data->dso_name) &&
 		    (thread->inode == _get_device_inode(thread))) {
 			DEBUGLOG("Found reusable thread %lx in grace period.",
@@ -1013,7 +1017,7 @@ static int _get_status(struct message_data *message_data)
 		/* coverity[overflow_sink] - only positive 'current' is used */
 		if ((current = dm_asprintf(buffers + i, "0:%d %s %s %d %u;",
 					   i, thread->dso_data->dso_name,
-					   thread->device.uuid, thread->events,
+					   thread->uuid, thread->events,
 					   thread->timeout)) < 1) {
 			_unlock_thread(thread);
 			_unlock_mutex();
@@ -1307,14 +1311,14 @@ static int _event_wait(struct thread_status *thread)
 
 	/* Recheck device info whether is still exists, still without mutex */
 	if (task_result)
-		have_dd = _query_device_data(thread->device.uuid, &dd);
+		have_dd = _query_device_data(thread->uuid, &dd);
 
 	_lock_thread(thread);
 
 	if (task_result) {
 		if (!have_dd)
 			goto disappeared; /* device is gone... */
-		_apply_device_data(thread, &dd);
+		thread->device = dd;
 		thread->current_events |= DM_EVENT_DEVICE_ERROR;
 		ret = DM_WAIT_INTR;
 		/* Update event_nr */
@@ -1351,7 +1355,7 @@ disappeared:
 static int _do_register_device(struct thread_status *thread)
 {
 	return thread->dso_data->register_device(thread->device.name,
-						 thread->device.uuid,
+						 thread->uuid,
 						 thread->device.major,
 						 thread->device.minor,
 						 &(thread->dso_private));
@@ -1361,7 +1365,7 @@ static int _do_register_device(struct thread_status *thread)
 static int _do_unregister_device(struct thread_status *thread)
 {
 	return thread->dso_data->unregister_device(thread->device.name,
-						   thread->device.uuid,
+						   thread->uuid,
 						   thread->device.major,
 						   thread->device.minor,
 						   &(thread->dso_private));
@@ -1562,7 +1566,7 @@ static void *_monitor_thread(void *arg)
 	int ret;
 
 	/* Resolve the device without holding thread->mutex */
-	have_dd = _query_device_data(thread->device.uuid, &dd);
+	have_dd = _query_device_data(thread->uuid, &dd);
 
 	/* Holds thread->mutex throughout the loop */
 	_lock_thread(thread);
@@ -1572,11 +1576,13 @@ static void *_monitor_thread(void *arg)
 	pthread_cleanup_push(_monitor_unregister, thread);
 
 	if (!have_dd) {
-		log_error("Failed to fill device data for %s.", thread->device.uuid);
+		log_error("Failed to fill device data for %s.", thread->uuid);
 		goto out;
 	}
 
-	_apply_device_data(thread, &dd);
+	thread->device = dd;
+	/* A new thread starts from the event counter its query observed */
+	dm_task_set_event_nr(thread->wait_task, dd.event_nr);
 
 	/* Now with resolved major:minor store also device inode */
 	thread->inode = _get_device_inode(thread);
@@ -1857,6 +1863,11 @@ static int _register_for_event(struct message_data *message_data)
 		return -EINVAL;
 	}
 
+	if (strlen(message_data->device_uuid) >= UUID_LEN) {
+		log_error("Device uuid is too long.");
+		return -EINVAL;
+	}
+
 	if (!(dso_data = _lookup_dso(message_data)) &&
 	    !(dso_data = _load_dso(message_data))) {
 		stack;
@@ -1956,7 +1967,7 @@ static int _registered_device(struct message_data *message_data,
 	if ((r = dm_asprintf(&(msg->data), "%s %s %s %d",
 			     message_data->id ? : "-",
 			     thread->dso_data->dso_name,
-			     thread->device.uuid,
+			     thread->uuid,
 			     thread->events | thread->pending)) < 0)
 		return -ENOMEM;
 
@@ -1973,7 +1984,7 @@ static int _want_registered_device(const char *dso_name,
 	/* If DSO names and device paths are equal. */
 	if (dso_name && device_uuid)
 		return !strcmp(dso_name, thread->dso_data->dso_name) &&
-		    !strcmp(device_uuid, thread->device.uuid);
+		    !strcmp(device_uuid, thread->uuid);
 
 	/* If DSO names are equal. */
 	if (dso_name)
@@ -1981,7 +1992,7 @@ static int _want_registered_device(const char *dso_name,
 
 	/* If device paths are equal. */
 	if (device_uuid)
-		return !strcmp(device_uuid, thread->device.uuid);
+		return !strcmp(device_uuid, thread->uuid);
 
 	return 1;
 }
