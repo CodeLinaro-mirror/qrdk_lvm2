@@ -288,8 +288,6 @@ enum {
 
 /*
  * Device identity as queried from the kernel, see _query_device_data().
- * The event_nr is used only by the caller that arms a new wait task;
- * the copies kept in a thread carry it unused.
  */
 struct device_data {
 	char name[NAME_LEN];
@@ -321,7 +319,19 @@ struct thread_status {
 	int events;			/* Event filter bitfield */
 	int pending;			/* Event filter change pending */
 	int processing;			/* Event processing in progress flag */
-	struct device_data device;	/* Device identity passed to the DSO */
+	/*
+	 * Identity the DSO is registered with, and identity the latest
+	 * query reported: the DSO is up to date when the names are
+	 * equal. reported is only written with thread->mutex held, or
+	 * before a new thread is visible at all: by the registration
+	 * path, and by _event_wait() when a rename arrived without a
+	 * registration. The monitor thread re-registers the DSO when
+	 * the names differ. device carries its event_nr unused, the
+	 * wait task owns the counter; a new thread arms it from the
+	 * reported one.
+	 */
+	struct device_data device;	/* Identity the DSO is registered with */
+	struct device_data reported;	/* Identity the latest query reported */
 	time_t next_time;		/* Next timeout timestamp */
 	unsigned timeout;		/* Timeout interval in seconds */
 };
@@ -849,6 +859,16 @@ fail:
 	return ret;
 }
 
+/*
+ * A device identity is current while the name is unchanged; the uuid is
+ * immutable, so only a rename makes the DSO registration stale.
+ */
+static int _identity_renamed(const struct device_data *id1,
+			     const struct device_data *id2)
+{
+	return strcmp(id1->name, id2->name) ? 1 : 0;
+}
+
 static struct dm_task *_get_device_status(const struct thread_status *ts)
 {
 	struct dm_task *dmt;
@@ -1227,6 +1247,7 @@ static void _print_sigset(const char *prefix, const sigset_t *sigset)
 enum {
 	DM_WAIT_RETRY,
 	DM_WAIT_INTR,
+	DM_WAIT_REREGISTER,
 	DM_WAIT_FATAL
 };
 
@@ -1318,7 +1339,12 @@ static int _event_wait(struct thread_status *thread)
 	if (task_result) {
 		if (!have_dd)
 			goto disappeared; /* device is gone... */
-		thread->device = dd;
+		/*
+		 * Observe a rename that no registration carried, so the
+		 * monitor thread re-registers the DSO with the new name.
+		 */
+		if (_identity_renamed(&thread->device, &dd))
+			thread->reported = dd;
 		thread->current_events |= DM_EVENT_DEVICE_ERROR;
 		ret = DM_WAIT_INTR;
 		/* Update event_nr */
@@ -1369,6 +1395,68 @@ static int _do_unregister_device(struct thread_status *thread)
 						   thread->device.major,
 						   thread->device.minor,
 						   &(thread->dso_private));
+}
+
+/*
+ * Register the device with the DSO under the identity the latest
+ * registration reported. A thread reused from the grace period is
+ * still registered under the name from before lvrename/vgrename: pass
+ * that name to unregister_device() and take the reported identity
+ * first. A new thread has no previous registration to release.
+ * The DSO calls run without thread->mutex: plugin code may do I/O and
+ * take locks, and _lookup_thread_status() locks each thread while
+ * holding _global_mutex (same reasoning as in _do_process_event()).
+ * Called with thread->mutex LOCKED, returns with thread->mutex LOCKED
+ */
+static int _register_reported_device(struct thread_status *thread)
+{
+	int r;
+
+	if (thread->registered) {
+		log_info("Monitored device %s renamed to %s.",
+			 thread->device.name, thread->reported.name);
+
+		_unlock_thread(thread);
+		r = _do_unregister_device(thread);
+		_lock_thread(thread);
+
+		/*
+		 * Even on error the plugin may have released its state, so
+		 * clear registered and dso_private before returning;
+		 * _monitor_unregister() must not call unregister_device()
+		 * a second time.
+		 */
+		thread->registered = 0;
+		thread->dso_private = NULL;
+
+		if (!r) {
+			log_error("%s: %s unregister failed.", __func__,
+				  thread->device.name);
+			return 0;
+		}
+
+		/*
+		 * Take the latest identity: a registration may have
+		 * reported a newer one while the mutex was dropped. The
+		 * event_nr it carries is not applied: the wait task keeps
+		 * the counter of the last processed event, so an error
+		 * raised while the device was unmonitored is still
+		 * reported.
+		 */
+		thread->device = thread->reported;
+	}
+
+	_unlock_thread(thread);
+	r = _do_register_device(thread);
+	_lock_thread(thread);
+
+	if (!r) {
+		log_error("Failed to register device %s.", thread->device.name);
+		return 0;
+	}
+	thread->registered = 1;
+
+	return 1;
 }
 
 /* Process an event in the DSO. */
@@ -1469,6 +1557,14 @@ static int _monitor_events(struct thread_status *thread)
 
 	/* Loop awaiting/analyzing device events. */
 	while (thread->events) {
+		/*
+		 * _event_wait() or a concurrent _register_for_event() may
+		 * have updated thread->reported while this loop was running;
+		 * return to _monitor_thread() to re-register the DSO before
+		 * dispatching any event.
+		 */
+		if (_identity_renamed(&thread->device, &thread->reported))
+			return DM_WAIT_REREGISTER;
 
 		thread->pending = 0; /* Event is no longer pending...  */
 
@@ -1561,12 +1657,7 @@ static void _monitor_grace_period_wait(struct thread_status *thread)
 static void *_monitor_thread(void *arg)
 {
 	struct thread_status *thread = arg;
-	struct device_data dd = { 0 };
-	int have_dd;
 	int ret;
-
-	/* Resolve the device without holding thread->mutex */
-	have_dd = _query_device_data(thread->uuid, &dd);
 
 	/* Holds thread->mutex throughout the loop */
 	_lock_thread(thread);
@@ -1575,36 +1666,32 @@ static void *_monitor_thread(void *arg)
 	/* coverity[lock_order] thread mutex is released before grabbing global mutex */
 	pthread_cleanup_push(_monitor_unregister, thread);
 
-	if (!have_dd) {
+	/* The registration this thread was created for filled the identity */
+	if (!*thread->reported.name) {
 		log_error("Failed to fill device data for %s.", thread->uuid);
 		goto out;
 	}
 
-	thread->device = dd;
-	/* A new thread starts from the event counter its query observed */
-	dm_task_set_event_nr(thread->wait_task, dd.event_nr);
+	thread->device = thread->reported;
+	/* A new thread has no earlier event counter to keep */
+	dm_task_set_event_nr(thread->wait_task, thread->reported.event_nr);
 
 	/* Now with resolved major:minor store also device inode */
 	thread->inode = _get_device_inode(thread);
 
-	/*
-	 * Register with the DSO without holding thread->mutex: plugin code
-	 * may do I/O and take locks, and _lookup_thread_status() locks each
-	 * thread while holding _global_mutex (same reasoning as in
-	 * _do_process_event()).
-	 */
-	_unlock_thread(thread);
-	ret = _do_register_device(thread);
-	_lock_thread(thread);
-
-	if (!ret) {
-		log_error("Failed to register device %s.", thread->device.name);
-		goto out;
-	}
-	thread->registered = 1;
-
 	/* Main monitoring loop with grace period support */
 	while (thread->events) {
+		/*
+		 * The DSO must be registered with the identity the latest
+		 * query reported: a new thread has no registration yet, and
+		 * a reused or renamed one still has the old name.
+		 */
+		if (!thread->registered ||
+		    _identity_renamed(&thread->device, &thread->reported)) {
+			if (!_register_reported_device(thread))
+				break;
+		}
+
 		DEBUGLOG("Monitoring %s with Thr %lx  (events: %x, used: %u).",
 			 thread->device.name, (unsigned long) thread->thread,
 			 (unsigned) thread->events, thread->used);
@@ -1616,6 +1703,9 @@ static void *_monitor_thread(void *arg)
 		ret = _monitor_events(thread);
 
 		thread->processing = 1; /* No signaling */
+
+		if (ret == DM_WAIT_REREGISTER)
+			continue;
 
 		/* No grace period when set to 0
 		 * or there were left some processing events which is an error state
@@ -1856,6 +1946,7 @@ static int _register_for_event(struct message_data *message_data)
 	int ret = 0;
 	struct thread_status *thread;
 	struct dso_data *dso_data;
+	struct device_data dd = { 0 };
 
 	/* A registration must name the DSO and the device to monitor */
 	if (!message_data->dso_name || !message_data->device_uuid) {
@@ -1878,11 +1969,24 @@ static int _register_for_event(struct message_data *message_data)
 #endif
 	}
 
+	/*
+	 * Read the device identity before taking the daemon lock: an
+	 * ioctl must not run with _global_mutex held, and this is the
+	 * only place that sees the name lvm2 used after lvrename or
+	 * vgrename. A device that cannot be queried is not monitored.
+	 */
+	if (!_query_device_data(message_data->device_uuid, &dd)) {
+		log_error("Failed to query device %s.", message_data->device_uuid);
+		return -ENODEV;
+	}
+
 	_lock_mutex();
 
 	if ((thread = _lookup_thread_status(message_data)) ||
 	    (thread = _lookup_grace_thread_status(message_data))) {
 		/* Lookup functions return with both _global_mutex and thread->mutex held */
+		/* The monitor thread re-registers the DSO if the name changed */
+		thread->reported = dd;
 		/* Add events to the thread's event mask */
 		if (_add_events_to_thread(thread, message_data->events_field))
 			ret = _update_events(thread);
@@ -1903,6 +2007,12 @@ static int _register_for_event(struct message_data *message_data)
 			stack;
 			return -ENOMEM;
 		}
+
+		/*
+		 * Identity the monitoring thread registers with; written
+		 * before the thread is created, so no lock is needed.
+		 */
+		thread->reported = dd;
 
 		/* Set next timeout for new thread before it starts */
 		_set_timeout_to_thread(thread, message_data->timeout_secs);
