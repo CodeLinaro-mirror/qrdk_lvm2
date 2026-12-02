@@ -1,5 +1,10 @@
 Version 2.03.45 - 
 ==================
+  Fix dmeventd plugins using the old device name after lvrename or vgrename.
+  Fix vgcfgrestore overwriting data past the metadata area.
+  Clamp READ KEYS count to the response buffer in persistent reservations.
+  Avoid a stack buffer overflow when listing persistent reservation keys.
+  Reject invalid tags while importing text metadata.
   Fail a PR takeover that cannot reach every PV of the VG.
   Match a btrfs mount by the device, not by the uuid read from the LV.
   Report an unknown xfs size when the filesystem is in use but not visible.
