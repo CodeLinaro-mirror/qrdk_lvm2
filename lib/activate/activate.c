@@ -586,10 +586,10 @@ static int _check_modules_builtin(struct cmd_context *cmd, const char *target)
 	}
 
 	while (getline(&line, &len, fp) > 0) {
-		const char *basename = strrchr(line, '/');
-		basename = basename ? basename + 1 : line;
-		if (!strncmp(basename, target, strlen(target)) &&
-		    !strncmp(basename + strlen(target), ".ko", 3)) {
+		const char *base = strrchr(line, '/');
+		base = base ? base + 1 : line;
+		if (!strncmp(base, target, strlen(target)) &&
+		    !strncmp(base + strlen(target), ".ko", 3)) {
 			log_debug_activation("Found %s as built-in kernel module.", target);
 			r = 1;
 			break;

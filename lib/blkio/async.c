@@ -51,14 +51,14 @@ static struct async_engine *_to_async(struct io_engine *ioe)
 
 static struct async_request *_request_alloc(struct async_engine *e, void *context)
 {
-	struct io_pool_link *link = blkio_pool_pop(&e->pool);
+	struct io_pool_link *entry = blkio_pool_pop(&e->pool);
 	struct async_request *req;
 
-	if (!link)
+	if (!entry)
 		return NULL;
 
 	/* The link is the first member, so the two pointers are the same. */
-	req = (struct async_request *) link;
+	req = (struct async_request *) entry;
 	e->in_flight++;
 	req->context = context;
 

@@ -973,18 +973,18 @@ unsigned blkio_max_prefetches(struct blkio *bio)
 	return bio->max_io;
 }
 
-void blkio_prefetch(struct blkio *bio, int di, block_address_t index)
+void blkio_prefetch(struct blkio *bio, int di, block_address_t idx)
 {
 	struct blkio_block *b;
 
 	if (!_di_valid(bio, di))
 		return;
 
-	b = _block_lookup(bio, di, index);
+	b = _block_lookup(bio, di, idx);
 
 	if (!b) {
 		if (bio->nr_io_pending < bio->max_io) {
-			b = _try_new_block(bio, di, index);
+			b = _try_new_block(bio, di, idx);
 			if (b) {
 				bio->prefetches++;
 				_issue_read(b);
@@ -1002,7 +1002,7 @@ static void _recycle_block(struct blkio_block *b)
 	_free_block(b);
 }
 
-bool blkio_get(struct blkio *bio, int di, block_address_t index,
+bool blkio_get(struct blkio *bio, int di, block_address_t idx,
 	        unsigned flags, struct blkio_block **result)
 {
 	struct blkio_block *b;
@@ -1012,8 +1012,8 @@ bool blkio_get(struct blkio *bio, int di, block_address_t index,
 	if (!_di_valid(bio, di))
 		return_false;
 
-	if (!(b = _lookup_or_read_block(bio, di, index, flags))) {
-		log_error("blkio failed to get block %llu di %d.", (unsigned long long) index, di);
+	if (!(b = _lookup_or_read_block(bio, di, idx, flags))) {
+		log_error("blkio failed to get block %llu di %d.", (unsigned long long) idx, di);
 		return false;
 	}
 
@@ -1129,12 +1129,12 @@ static bool _invalidate_block(struct blkio_block *b)
 	return true;
 }
 
-bool blkio_invalidate(struct blkio *bio, int di, block_address_t index)
+bool blkio_invalidate(struct blkio *bio, int di, block_address_t idx)
 {
 	if (!_di_valid(bio, di))
 		return_false;
 
-	return _invalidate_block(_block_lookup(bio, di, index));
+	return _invalidate_block(_block_lookup(bio, di, idx));
 }
 
 /*----------------------------------------------------------------*/

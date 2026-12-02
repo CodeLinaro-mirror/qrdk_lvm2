@@ -1335,12 +1335,12 @@ static void _set_valid_args_for_command_name(int ci)
 	command_names_args[ci].num_args = num_args;
 }
 
-static command_fn _find_command_id_function(unsigned command_enum)
+static command_fn _find_command_id_function(unsigned cmd_enum)
 {
 	unsigned i;
 
 	for (i = 0; i < CMD_COUNT; i++)
-		if (_command_functions[i].command_enum == command_enum)
+		if (_command_functions[i].command_enum == cmd_enum)
 			return _command_functions[i].fn;
 
 	return NULL;

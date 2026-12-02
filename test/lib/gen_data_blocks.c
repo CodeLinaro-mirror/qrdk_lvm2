@@ -409,7 +409,7 @@ static int verifyDataStream(DataStream *pds, int n, void *buf, size_t bufSize)
 }
 
 /**********************************************************************/
-static void usage(int verbose)
+static void __attribute__((noreturn)) usage(int verbose)
 {
   fprintf(stderr,
           "Usage:  gen_data_blocks [--blockCount=N] [--blockSize=N] [--direct]\n"

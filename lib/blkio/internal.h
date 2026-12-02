@@ -287,24 +287,24 @@ struct io_engine_pool {
  */
 static inline struct io_pool_link *blkio_pool_pop(struct io_engine_pool *pool)
 {
-	struct io_pool_link *link = pool->free_list;
+	struct io_pool_link *entry = pool->free_list;
 
-	if (!link)
+	if (!entry)
 		return NULL;
 
-	pool->free_list = link->next;
+	pool->free_list = entry->next;
 
-	return link;
+	return entry;
 }
 
 /*
  * Return a request to the pool.
  */
 static inline void blkio_pool_push(struct io_engine_pool *pool,
-				   struct io_pool_link *link)
+				   struct io_pool_link *entry)
 {
-	link->next = pool->free_list;
-	pool->free_list = link;
+	entry->next = pool->free_list;
+	pool->free_list = entry;
 }
 
 /*

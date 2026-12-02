@@ -670,7 +670,7 @@ static void _test_uring_wait_eintr(void *fixture)
 }
 #endif
 
-static void _hold_io(void)
+static void __attribute__((noreturn)) _hold_io(void)
 {
 	/* coverity[no_escape] worker is cancelled at the pause() cancellation point */
 	for (;;)

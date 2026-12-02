@@ -2257,7 +2257,7 @@ int main(int argc, char *argv[])
 	int secondary = 0;
 	int check = 0;
 	int group_psc = 0;
-	int index = 0;
+	int print_index = 0;
 	int categories = 0;
 	int args = 0;
 	char **index_files = NULL;
@@ -2303,7 +2303,7 @@ int main(int argc, char *argv[])
 			check = 1;
 			break;
 		case 'i':
-			index = 1;
+			print_index = 1;
 			break;
 		case 'a':
 			categories = 1;
@@ -2320,7 +2320,7 @@ int main(int argc, char *argv[])
 	group_psc = primary || secondary || check;
 
 	/* Exactly one mode must be selected; --primary and --secondary may combine */
-	if ((group_psc + index + categories + args) != 1 ||
+	if ((group_psc + print_index + categories + args) != 1 ||
 	    (check && (primary || secondary))) {
 		log_error("Usage: %s --primary|--secondary|--check <command> [/path/to/description-file] "
 			  "| --index [--with-condition-markers] file1 file2 ... "
@@ -2328,9 +2328,9 @@ int main(int argc, char *argv[])
 		goto out_free;
 	}
 
-	if (index || categories) {
+	if (print_index || categories) {
 		if (optind >= argc) {
-			log_error("No files specified for %s.", index ? "indexing" : "categorization");
+			log_error("No files specified for %s.", print_index ? "indexing" : "categorization");
 			goto out_free;
 		}
 
@@ -2374,7 +2374,7 @@ int main(int argc, char *argv[])
 		_print_man_secondary(cmdname);
 	} else if (check) {
 		r = _check_overlap();
-	} else if (index || categories) {
+	} else if (print_index || categories) {
 		r = _print_index(index_files, index_file_count, categories);
 	} else if (args) {
 		r = 1;

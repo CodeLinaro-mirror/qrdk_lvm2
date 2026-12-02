@@ -69,7 +69,10 @@ static void test_close_ignores_bad_fd(void *fixture)
 
 static void test_close_stray_fds(void *fixture)
 {
-	int fd_keep, fd_close;
+	int fd_close;
+#ifdef O_CLOEXEC
+	int fd_keep;
+#endif
 	struct custom_fds cfds = { .out = -1, .err = -1, .report = -1 };
 
 #ifdef O_CLOEXEC

@@ -119,11 +119,11 @@ int str_list_dup(struct dm_pool *mem, struct dm_list *sllnew,
 	dm_list_init(sllnew);
 
 	dm_list_iterate_items(sl, sllold) {
-		const char *dup;
+		const char *str;
 
-		if (!(dup = dm_pool_strdup(mem, sl->str)))
+		if (!(str = dm_pool_strdup(mem, sl->str)))
 			return_0;
-		if (!str_list_add_no_dup_check(mem, sllnew, dup))
+		if (!str_list_add_no_dup_check(mem, sllnew, str))
 			return_0;
 	}
 

@@ -428,8 +428,8 @@ static int _dev_is_mpath_component_sysfs(struct cmd_context *cmd, struct device 
 	struct dirent *de;
 	unsigned dev_major = MAJOR(dev->dev);
 	unsigned dev_minor = MINOR(dev->dev);
-	unsigned dm_dev_major;
-	unsigned dm_dev_minor;
+	unsigned dm_dev_major = 0;
+	unsigned dm_dev_minor = 0;
 	struct stat info;
 	int is_mpath_component = 0;
 

@@ -2211,7 +2211,7 @@ int persist_vgcreate_update(struct cmd_context *cmd, struct volume_group *vg, ui
 	char our_key_buf_stop[PR_KEY_BUF_SIZE] = { 0 };
 	uint64_t our_key_val = 0;
 	uint64_t our_key_val_stop = 0;
-	const char *access = vg_is_shared(vg) ? "sh" : "ex";
+	const char *access_str = vg_is_shared(vg) ? "sh" : "ex";
 	const char *devname;
 	const char **argv;
 	int args = 0;
@@ -2305,7 +2305,7 @@ int persist_vgcreate_update(struct cmd_context *cmd, struct volume_group *vg, ui
 	argv[++args] = "--ourkey";
 	argv[++args] = our_key_buf;
 	argv[++args] = "--access";
-	argv[++args] = access;
+	argv[++args] = access_str;
 	argv[++args] = "--vg";
 	argv[++args] = vg->name;
 	if (set_flags & SETPR_PTPL)
@@ -2341,7 +2341,7 @@ int persist_start_extend(struct cmd_context *cmd, struct volume_group *vg)
 	struct device *check_dev = NULL;
 	uint64_t our_key_val = 0;
 	char our_key_buf[PR_KEY_BUF_SIZE] = { 0 };
-	const char *access = vg_is_shared(vg) ? "sh" : "ex";
+	const char *access_str = vg_is_shared(vg) ? "sh" : "ex";
 	const char *devname;
 	const char **argv;
 	int status;
@@ -2431,7 +2431,7 @@ int persist_start_extend(struct cmd_context *cmd, struct volume_group *vg)
 	argv[++args] = "--ourkey";
 	argv[++args] = our_key_buf;
 	argv[++args] = "--access";
-	argv[++args] = access;
+	argv[++args] = access_str;
 	argv[++args] = "--vg";
 	argv[++args] = vg->name;
 	if (vg->pr & VG_PR_PTPL)
@@ -2500,7 +2500,7 @@ int persist_start(struct cmd_context *cmd, struct volume_group *vg,
 	uint64_t rem_key_val = 0;
 	char our_key_buf[PR_KEY_BUF_SIZE] = { 0 };
 	char rem_key_buf[PR_KEY_BUF_SIZE] = { 0 };
-	const char *access = vg_is_shared(vg) ? "sh" : "ex";
+	const char *access_str = vg_is_shared(vg) ? "sh" : "ex";
 	const char *devname;
 	const char **argv;
 	uint64_t holder = 0;
@@ -2598,7 +2598,7 @@ int persist_start(struct cmd_context *cmd, struct volume_group *vg,
 	 * enforce the behavior consistently here by limiting lvm
 	 * usage.
 	 */
-	if (!strcmp(access, "ex") && !remkey && !update_our_key) {
+	if (!strcmp(access_str, "ex") && !remkey && !update_our_key) {
 		uint64_t found_key_val;
 		int found_our_key;
 		int found_key_count;
@@ -2663,7 +2663,7 @@ int persist_start(struct cmd_context *cmd, struct volume_group *vg,
 	argv[++args] = "--ourkey";
 	argv[++args] = our_key_buf;
 	argv[++args] = "--access";
-	argv[++args] = access;
+	argv[++args] = access_str;
 	argv[++args] = "--vg";
 	argv[++args] = vg->name;
 	if (vg->pr & VG_PR_PTPL)
@@ -2771,7 +2771,7 @@ int persist_remove(struct cmd_context *cmd, struct volume_group *vg, const char 
 	uint64_t rem_key_val = 0;
 	char our_key_buf[PR_KEY_BUF_SIZE] = { 0 };
 	char rem_key_buf[PR_KEY_BUF_SIZE] = { 0 };
-	const char *access = vg_is_shared(vg) ? "sh" : "ex";
+	const char *access_str = vg_is_shared(vg) ? "sh" : "ex";
 	const char *devname;
 	const char **argv;
 	int args = 0;
@@ -2831,7 +2831,7 @@ int persist_remove(struct cmd_context *cmd, struct volume_group *vg, const char 
 	argv[++args] = "--removekey";
 	argv[++args] = rem_key_buf;
 	argv[++args] = "--access";
-	argv[++args] = access;
+	argv[++args] = access_str;
 	argv[++args] = "--vg";
 	argv[++args] = vg->name;
 

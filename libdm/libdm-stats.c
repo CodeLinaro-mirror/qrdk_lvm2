@@ -169,7 +169,7 @@ static char *_stats_escape_aux_data(const char *aux_data)
 {
 	size_t aux_data_len = strlen(aux_data);
 	char *escaped = dm_malloc((3 * aux_data_len + 1) * sizeof(char));
-	size_t index = 0, i;
+	size_t idx = 0, i;
 
 	if (!escaped) {
 		log_error("Could not allocate memory for escaped "
@@ -179,19 +179,19 @@ static char *_stats_escape_aux_data(const char *aux_data)
 
 	for (i = 0; i < aux_data_len; i++) {
 		if (aux_data[i] == ' ') {
-			escaped[index++] = '\\';
-			escaped[index++] = ' ';
+			escaped[idx++] = '\\';
+			escaped[idx++] = ' ';
 		} else if (aux_data[i] == '\\') {
-			escaped[index++] = '\\';
-			escaped[index++] = '\\';
+			escaped[idx++] = '\\';
+			escaped[idx++] = '\\';
 		} else if (aux_data[i] == '\t') {
-			escaped[index++] = '\\';
-			escaped[index++] = '\t';
+			escaped[idx++] = '\\';
+			escaped[idx++] = '\t';
 		} else {
-			escaped[index++] = aux_data[i];
+			escaped[idx++] = aux_data[i];
 		}
 	}
-	escaped[index] = '\0';
+	escaped[idx] = '\0';
 	return escaped;
 }
 

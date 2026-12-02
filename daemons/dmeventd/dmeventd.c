@@ -1258,7 +1258,7 @@ enum {
  * SIGALRM is also used to wake up other monitoring threads, and an
  * ignored signal is discarded instead of being delivered.
  */
-static int _reset_pending_signal(int signal)
+static int _reset_pending_signal(int sig)
 {
 	sigset_t prev_mask, mask, pending;
 	struct timespec ts = { .tv_sec = 0, .tv_nsec = 0 };
@@ -1266,7 +1266,7 @@ static int _reset_pending_signal(int signal)
 	int ret;
 
 	sigemptyset(&mask);
-	sigaddset(&mask, signal);
+	sigaddset(&mask, sig);
 
 	/* The signal must be blocked before it can be consumed */
 	if ((ret = pthread_sigmask(SIG_BLOCK, &mask, &prev_mask))) {
@@ -1278,7 +1278,7 @@ static int _reset_pending_signal(int signal)
 	if (sigpending(&pending) < 0) {
 		log_sys_error("sigpending", "");
 		r = 0;
-	} else if (sigismember(&pending, signal) &&
+	} else if (sigismember(&pending, sig) &&
 		   (sigtimedwait(&mask, NULL, &ts) < 0) &&
 		   (errno != EAGAIN) && (errno != EINTR)) {
 		log_sys_error("sigtimedwait", "");
