@@ -196,3 +196,19 @@ not vgchange "${tags[@]}" $VG_NAME
 check pv_field "$dev1" pv_in_use "used"
 check pv_field "$dev1" vg_name "$VG_NAME"
 lvs "$VG_NAME"/"$LV_NAME"
+
+# The fixture's MDA starts at sector 8. Increase its size in the PV label
+# by one sector (0xff000 to 0xff200), leaving the MDA header and its
+# committed metadata intact. pvck recomputes the label checksum.
+create_pv_with_ext_vsn1_and_vg "$dev1"
+env printf '\x00\xf2\x0f\x00\x00\x00\x00\x00' |
+	dd of="$dev1" bs=1 seek=$((512 + 112)) conv=notrunc
+pvck --repairtype label_header -y "$dev1"
+
+check pv_field "$dev1" vg_name "$VG_NAME"
+dd if="$dev1" of=mda-before bs=512 skip=8 count=1
+not vgchange --addtag mismatch "$VG_NAME" 2>err
+grep 'differs from PV label size' err
+dd if="$dev1" of=mda-after bs=512 skip=8 count=1
+cmp mda-before mda-after
+lvs "$VG_NAME"/"$LV_NAME"
