@@ -461,6 +461,19 @@ generation number, in which case the lockstart command will update the key
 with the correct value (the generation number is officially determined
 during lockstart.)
 .P
+If a host is reset (e.g. by the sanlock watchdog) while PR is started,
+and another host cannot remove the reset host's key from all the VG
+devices (PR fencing fails when a device is missing on the other host),
+the previous key of the reset host remains registered.  On nvme devices
+the host's single registration is replaced when a new key is registered;
+on scsi and mpath devices a registration created before the reset cannot
+be replaced by the new sessions after the reboot, so it remains until it
+is preempted.  After the host next starts PR and the lockspace, its
+previous keys that remain registered are removed, using the generation
+that the lockspace is then using.  Commands that check the PR state
+select the key matching the current lockspace generation, or the key
+with the newest generation when the lockspace is not started.
+.P
 .SS Start Claim
 The --claim option allows PR to be used for mutual exclusion on multipath
 devices.  On multipath devices, --access ex translates to PR type WEAR

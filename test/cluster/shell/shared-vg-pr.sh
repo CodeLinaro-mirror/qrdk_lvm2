@@ -500,6 +500,62 @@ fi
 
 node1_vgremove_retry
 
+#
+# host reboot without persist stop: the host's previous key remains
+# registered on the devices, and is removed when the host starts again.
+# Registrations are per I_T nexus, and with iscsi the sessions created
+# after a reboot do not match the registration from before the reboot,
+# so the previous key remains until it is preempted.  (With FC/SAS and
+# nvme, the registration is identified by a persistent port or host
+# identity, and registering again replaces the previous key.)
+#
+if [ "$CLUSTER_LOCK_TYPE" = "sanlock" ]; then
+
+node1 vgcreate --shared --setpersist y testvg $d1 $d2
+KEY1=$(get_key 1)
+
+# Force reboot skips systemd shutdown services, so no LVM commands
+# (including persist stop) run during shutdown, and the host's PR key
+# remains registered on the devices.
+node1 sync
+node1 "systemctl reboot --force" || true
+sleep 5
+wait_for_node_num 1
+node1 udevadm settle --timeout=30
+
+node1 systemctl start sanlock
+node1 systemctl start lvmlockd
+sleep 2
+
+# Starting PR and the lockspace again registers a new key with a new
+# generation while the previous key remains registered.  The PR state
+# checks select the new key, and the previous key is removed after the
+# lockspace has started (persist_key_update uses the generation the
+# lockspace is then using).
+node1 vgchange --lockstart --persist start testvg
+
+node1 lvmpersist read-keys --vg testvg | tee out
+check_key_not $KEY1 out
+
+KEY1=$(get_key 1)
+node1 lvmpersist read-keys --vg testvg | tee out
+check_key $KEY1 out
+
+# the previous key no longer produces multiple keys warnings
+node1 'vgchange --persist check testvg 2>&1' | tee out
+if grep -q "Multiple keys are registered for local host_id" out; then
+	echo "FAIL: unexpected multiple keys warning after reboot"
+	exit 1
+fi
+
+node1_vgremove_retry
+
+# The reboot causes iSCSI/NVMe-oF reconnection and possible device
+# renumbering.
+refresh_devices
+
+fi
+
 # ============================================================
 # vgextend / vgremove
 # ============================================================

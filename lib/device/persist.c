@@ -39,6 +39,8 @@
 /* key format is 0x100000YYYYYYXXXX where XXXX=host_id, YYYYYY=generation */
 #define PR_KEY_HOST_ID(k)    ((int)((k) & 0xFFFF))
 #define PR_KEY_GEN(k)         ((uint32_t)(((k) & 0xFFFFFF0000) >> 16))
+/* identifies a key using the lvm format above, and not an arbitrary key */
+#define PR_KEY_IS_LVM(k)      (((uint64_t)(k) >> 48) == 0x1000)
 
 #define PRIN_CMD 0x5e
 #define PRIN_CMDLEN 10
@@ -904,6 +906,23 @@ static uint64_t _find_key_by_gen(uint64_t *keys, int count, int host_id,
 	return 0;
 }
 
+static uint64_t _find_key_newest_gen(uint64_t *keys, int count, int host_id)
+{
+	uint64_t key = 0;
+	uint32_t gen = 0;
+	int i;
+
+	for (i = 0; i < count; i++) {
+		if (PR_KEY_HOST_ID(keys[i]) != host_id)
+			continue;
+		if (!key || (PR_KEY_GEN(keys[i]) > gen)) {
+			key = keys[i];
+			gen = PR_KEY_GEN(keys[i]);
+		}
+	}
+	return key;
+}
+
 static int _vg_is_registered_by_host_id(struct cmd_context *cmd, struct volume_group *vg, int host_id,
 					uint64_t *key, uint32_t *gen, int *partial,
 					uint32_t sanlock_gen)
@@ -954,11 +973,18 @@ static int _vg_is_registered_by_host_id(struct cmd_context *cmd, struct volume_g
 				 * for a sanlock VG.  For any other VG (dlm or
 				 * local), the key derived from host_id always
 				 * has generation zero, so prefer that key.
+				 * For a sanlock VG with an unknown generation
+				 * (the lockspace is not started, e.g. during
+				 * lockstart), prefer the newest generation,
+				 * which is the key that persist_start just
+				 * registered.
 				 */
 				if (sanlock_gen)
 					found_key = _find_key_by_gen(found_keys, found_count, host_id, sanlock_gen);
 				else if (!vg_is_sanlock(vg))
 					found_key = _find_key_by_gen(found_keys, found_count, host_id, 0);
+				else
+					found_key = _find_key_newest_gen(found_keys, found_count, host_id);
 			}
 		}
 
@@ -1496,6 +1522,9 @@ static int _get_our_key_verified(struct cmd_context *cmd, struct volume_group *v
 	return 1;
 }
 
+static void _remove_own_stale_keys(struct cmd_context *cmd, struct volume_group *vg,
+				   int local_host_id, uint32_t want_gen);
+
 /*
  * Called after sanlock lockstart to check if a registered PR key contains the
  * latest generation number (from sanlock) for the host, and if not to update
@@ -1594,6 +1623,7 @@ int persist_key_update(struct cmd_context *cmd, struct volume_group *vg, uint32_
 		/* Common case when using PR with shared VG. */
 		log_debug("persist_key_update: 0x%llx already contains gen %u.",
 			  (unsigned long long) our_key_val, want_gen);
+		_remove_own_stale_keys(cmd, vg, local_host_id, want_gen);
 		return 1;
 	}
 
@@ -1609,6 +1639,10 @@ int persist_key_update(struct cmd_context *cmd, struct volume_group *vg, uint32_
 
 	log_debug("persist_key_update: updated 0x%llx to %s.",
 		  (unsigned long long) our_key_val, new_key_buf);
+
+	/* Remove keys from previous generations that this host left registered. */
+	_remove_own_stale_keys(cmd, vg, local_host_id, want_gen);
+
 	return 1;
 }
 
@@ -1669,6 +1703,136 @@ static int _run_lvmpersist(struct cmd_context *cmd, const char *sub_cmd,
 	argv[args] = NULL;
 
 	return exec_cmd(cmd, argv, status, 1);
+}
+
+/* Max stale keys removed by one persist_key_update; more are removed by a later start. */
+#define MAX_STALE_KEYS 32
+
+/*
+ * Remove keys that a previous start of this host registered, which can remain
+ * after the host rebooted or failed without unregistering them.  On scsi and
+ * mpath devices, registrations are per I_T nexus, so sessions created after a
+ * reboot cannot replace or remove registrations created by sessions from
+ * before the reboot.  (nvme devices have a single registration per host,
+ * which is replaced when a new key is registered.)  For scsi, this depends
+ * on the transport: with iscsi a registration is identified by the initiator
+ * name and per-session ISID, so sessions created after a reboot do not match
+ * the registration from before the reboot, and it remains as a stale entry;
+ * with FC or SAS a registration is identified by a persistent port identity,
+ * so a returning host replaces its previous key when it registers again.
+ *
+ * Stale keys produce multiple-key warnings, and can make PR state checks fail.
+ *
+ * This is called after the lockspace has been started, so want_gen is the
+ * generation this host is currently using in the lockspace: any other key of
+ * this host_id is not in use.  The key with want_gen must be registered on
+ * the devices (the caller ensures this), and is required by lvmpersist remove
+ * to issue the preempt that removes a stale key.
+ *
+ * Removal is best effort: a stale key on a missing PV cannot be removed
+ * until the device is visible, and a failure to remove a key is tolerated
+ * here since the key is removed by a later start.  Keys with generation zero
+ * are not removed: they are the global/claim key, which may be in use to
+ * protect devices.
+ */
+static void _remove_own_stale_keys(struct cmd_context *cmd, struct volume_group *vg,
+				   int local_host_id, uint32_t want_gen)
+{
+	struct pv_list *pvl;
+	struct device *dev;
+	DM_LIST_INIT(devs);
+	const char *access = vg_is_shared(vg) ? "sh" : "ex";
+	const char *opts[7] = { "--removekey", NULL, "--access", access, "--vg", vg->name, NULL };
+	char our_key_buf[PR_KEY_BUF_SIZE] = { 0 };
+	char rem_key_buf[PR_KEY_BUF_SIZE] = { 0 };
+	uint64_t found_key = 0;
+	uint64_t *found_keys = NULL;
+	uint64_t stale_keys[MAX_STALE_KEYS];
+	uint32_t key_gen;
+	int found_count = 0;
+	int stale_count = 0;
+	int status;
+	int i, j;
+
+	/* The key in use by the lockspace, used to issue the removals. */
+	if (dm_snprintf(our_key_buf, sizeof(our_key_buf), "0x100000%06x%04x",
+			want_gen, (unsigned) local_host_id) != 18)
+		return;
+
+	dm_list_iterate_items(pvl, &vg->pvs) {
+		if (!(dev = pvl->pv->dev))
+			continue;
+		if (dm_list_empty(&dev->aliases))
+			continue;
+
+		found_key = 0;
+		found_count = 0;
+		found_keys = NULL;
+
+		if (!dev_find_key(cmd, dev, 1, 0, NULL, local_host_id, &found_key, 1, &found_count, &found_keys)) {
+			log_debug("Failed to read PR keys on %s.", dev_name(dev));
+			continue;
+		}
+
+		if (!found_keys)
+			continue;
+
+		for (i = 0; i < found_count; i++) {
+			if (PR_KEY_HOST_ID(found_keys[i]) != local_host_id)
+				continue;
+			if (!PR_KEY_IS_LVM(found_keys[i]))
+				continue;
+			key_gen = PR_KEY_GEN(found_keys[i]);
+			/* generation zero keys are the global/claim key */
+			if (!key_gen)
+				continue;
+			/* the key in use by the lockspace */
+			if (key_gen == want_gen)
+				continue;
+
+			for (j = 0; j < stale_count; j++) {
+				if (stale_keys[j] == found_keys[i])
+					break;
+			}
+			if (j < stale_count)
+				continue;
+
+			if (stale_count == MAX_STALE_KEYS) {
+				log_warn("WARNING: More than %d stale PR keys in VG %s; the rest are removed by a later start.",
+					 MAX_STALE_KEYS, vg->name);
+				continue;
+			}
+			stale_keys[stale_count++] = found_keys[i];
+		}
+
+		dm_pool_free(cmd->mem, found_keys);
+	}
+
+	if (!stale_count)
+		return;
+
+	if (!pv_list_to_dev_list(cmd->mem, &vg->pvs, &devs))
+		return;
+
+	if (!dm_list_size(&devs))
+		return;
+
+	for (i = 0; i < stale_count; i++) {
+		if (dm_snprintf(rem_key_buf, sizeof(rem_key_buf), "0x%llx",
+				(unsigned long long) stale_keys[i]) < 0)
+			continue;
+		opts[1] = rem_key_buf;
+
+		if (!_run_lvmpersist(cmd, "remove", our_key_buf, opts, 0, &devs, &status)) {
+			log_warn("WARNING: Failed to remove stale PR key %s from VG %s.",
+				 rem_key_buf, vg->name);
+		} else if (status) {
+			log_warn("WARNING: Failed to remove stale PR key %s from VG %s (it is removed by a later start).",
+				 rem_key_buf, vg->name);
+		} else {
+			log_debug("Removed stale PR key %s from VG %s.", rem_key_buf, vg->name);
+		}
+	}
 }
 
 int persist_read(struct cmd_context *cmd, struct volume_group *vg)

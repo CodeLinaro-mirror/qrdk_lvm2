@@ -258,6 +258,7 @@ verify_lv_active_on 1 testvg lv1
 node2 vgimportdevices testvg
 node2 lvmdevices --deldev $dev2
 
+KEY1=$(get_key 1)
 BOOT1=$(noden 1 cat /proc/sys/kernel/random/boot_id)
 
 kill_node 1
@@ -277,6 +278,13 @@ node2 lvmdevices --adddev $dev2
 wait_for_reboot 1 "$BOOT1"
 restart_node 1
 node1 vgchange --lockstart --persist start testvg
+
+# PR fencing failed on dev2 while node1 was down (the device was missing
+# on the fencing node), so node1's previous key remains registered on it.
+# Starting PR and the lockspace again registers a new key (new generation),
+# and the previous key is removed after the lockspace has started.
+verify_key_removed 1 $KEY1
+
 node1 dmsetup remove testvg-lv1 2>/dev/null || true
 
 node1 lvremove -y testvg/lv1
