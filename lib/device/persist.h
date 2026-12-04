@@ -102,8 +102,8 @@ int persist_clear(struct cmd_context *cmd, struct volume_group *vg);
 
 int persist_vgextend_begin(struct cmd_context *cmd, struct volume_group *vg, struct dm_list *devs);
 int persist_vgextend_update(struct cmd_context *cmd, struct volume_group *vg, struct dm_list *devs);
+void persist_vgextend_keep(struct cmd_context *cmd);
 int persist_vgextend_end(struct cmd_context *cmd, struct dm_list *devs);
-void persist_global_devs_hand_off(struct cmd_context *cmd);
 
 int persist_global_devices(struct cmd_context *cmd, struct dm_list *devs);
 int persist_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs, int *used_pr);
@@ -112,6 +112,7 @@ int persist_global_devices_release(struct cmd_context *cmd, struct dm_list *devs
 int persist_vgcreate_begin(struct cmd_context *cmd, const char *vg_name, uint32_t set_flags, struct dm_list *devs);
 int persist_vgcreate_update(struct cmd_context *cmd, struct volume_group *vg,
 			    uint32_t set_flags, int start_pr);
+void persist_vgcreate_keep(struct cmd_context *cmd);
 int persist_vgcreate_end(struct cmd_context *cmd, struct dm_list *devs);
 
 int persist_upgrade_ex(struct cmd_context *cmd, struct volume_group *vg, uint64_t *our_key_held);

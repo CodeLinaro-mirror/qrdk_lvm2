@@ -2843,10 +2843,6 @@ static int _persist_command_end(struct cmd_context *cmd, struct dm_list *devs)
 	const char *key = cmd->global_devs.begin_key;
 	int status;
 
-	/* PR was not acquired by _begin, or was handed off to the VG. */
-	if (!cmd->global_devs.begin_pr)
-		return 1;
-
 	if (!key || !key[0])
 		return 1;
 
@@ -2863,25 +2859,53 @@ static int _persist_command_end(struct cmd_context *cmd, struct dm_list *devs)
 	return 1;
 }
 
+/*
+ * persist_cmd_begin -> [persist_cmd_keep] -> persist_cmd_end
+ *
+ * ("cmd" is either vgcreate or vgextend; both use the same pattern)
+ *
+ * . persist_vgextend_begin() is eventually followed by persist_vgextend_end()
+ * . persist_vgcreate_begin() is eventually followed by persist_vgcreate_end()
+ * . persist_vgextend_keep() may be called between persist_vgextend_begin() and persist_vgextend_end().
+ * . persist_vgcreate_keep() may be called between persist_vgcreate_begin() and persist_vgcreate_end().
+ *
+ * _begin acquires PR on dev_args
+ * _end   releases PR on dev_args
+ * _keep  when called, keep tells _end to skip releasing PR on dev_args,
+ *        i.e. to keep the PR on dev_args because the PR has been handed
+ *        off to the VG to be used for continued VG protection.
+ *
+ * _keep: the PR key that _begin registered has become the VG's PR
+ * (the VG is written and will keep it), so _end should not stop it.
+ */
+
 int persist_vgextend_end(struct cmd_context *cmd, struct dm_list *devs)
 {
+	/* _begin did not acquire PR, or _keep was called to hand PR off to the VG */
+	if (!cmd->global_devs.begin_pr)
+		return 1;
+
 	return _persist_command_end(cmd, devs);
 }
 
 int persist_vgcreate_end(struct cmd_context *cmd, struct dm_list *devs)
 {
+	/* _begin did not acquire PR, or _keep was called to hand PR off to the VG */
+	if (!cmd->global_devs.begin_pr)
+		return 1;
+
 	return _persist_command_end(cmd, devs);
 }
 
-/*
- * The PR key that persist_vgcreate/vgextend_begin registered has become the
- * VG's PR (the VG is written and will keep it), so persist_vgcreate/vgextend_end
- * should not stop it.  The global PR from lock_global_devs is not affected:
- * when that is held and not handed off separately, unlock_global_devs still
- * releases it.
- */
-void persist_global_devs_hand_off(struct cmd_context *cmd)
+void persist_vgextend_keep(struct cmd_context *cmd)
 {
+	/* hand PR off to the VG, tells _end to not release it */
+	cmd->global_devs.begin_pr = 0;
+}
+
+void persist_vgcreate_keep(struct cmd_context *cmd)
+{
+	/* hand PR off to the VG, tells _end to not release it */
 	cmd->global_devs.begin_pr = 0;
 }
 
@@ -2927,7 +2951,7 @@ int persist_vgcreate_update(struct cmd_context *cmd, struct volume_group *vg,
 	 * A local VG keeps the PR in place that was started from persist_vgcreate_begin.
 	 */
 	if (!vg_is_shared(vg) && (cmd->global_devs.held != GLOBAL_DEVS_PR)) {
-		persist_global_devs_hand_off(cmd);
+		persist_vgcreate_keep(cmd);
 		return 1;
 	}
 
@@ -3221,8 +3245,7 @@ int persist_vgextend_update(struct cmd_context *cmd, struct volume_group *vg,
 
 	/* Start again with a new key/mode. */
 	if (persist_vgextend_begin(cmd, vg, devs)) {
-		/* The PR on the new devs is the VG's PR now; it is not released on unlock. */
-		persist_global_devs_hand_off(cmd);
+		persist_vgextend_keep(cmd);
 		return 1;
 	}
 

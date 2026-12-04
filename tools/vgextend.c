@@ -220,7 +220,7 @@ static int _vgextend_single(struct cmd_context *cmd, const char *vg_name,
 	 * in persist_vgextend_update) are kept by the VG, and should
 	 * not be released in persist_vgextend_end.
 	 */
-	persist_global_devs_hand_off(cmd);
+	persist_vgextend_keep(cmd);
 
 	log_print_unless_silent("Volume group \"%s\" successfully extended", vg_name);
 	ret = ECMD_PROCESSED;
