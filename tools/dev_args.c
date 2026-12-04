@@ -224,11 +224,11 @@ static void _log_old_ext_version(struct device *dev)
 
 /*
  * A pv_header extension older than version 2 has no PV_EXT_USED flag, so a
- * PV used by a VG could look like an orphan.  Returns 1 (with an error
- * message) if any dev has a PV label with an old extension.  The devs must
- * have been read by a label scan.
+ * PV used by a VG could look like an orphan.  Returns 0 (with an error
+ * message) if any dev has a PV label with an old extension.  Returns 1 if
+ * all devs are acceptable.  The devs must have been read by a label scan.
  */
-int dev_args_old_ext_version(struct dm_list *devs)
+int dev_args_check_old_ext_version(struct dm_list *devs)
 {
 	struct device_arg *da;
 
@@ -239,11 +239,11 @@ int dev_args_old_ext_version(struct dm_list *devs)
 		if ((da->dev->flags & DEV_LABEL_PVHDR) &&
 		    !(da->dev->flags & DEV_LABEL_PVHDR_V2)) {
 			_log_old_ext_version(da->dev);
-			return 1;
+			return 0;
 		}
 	}
 
-	return 0;
+	return 1;
 }
 
 /*
@@ -1128,7 +1128,7 @@ static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list
 	 * by a VG could look like an orphan, which the protection of
 	 * orphan PVs relies on.  -ff bypasses this.
 	 */
-	if (lock_global_devs_is_enabled(cmd) && (pp->force != DONT_PROMPT_OVERRIDE) && dev_args_old_ext_version(devs)) {
+	if (lock_global_devs_is_enabled(cmd) && (pp->force != DONT_PROMPT_OVERRIDE) && !dev_args_check_old_ext_version(devs)) {
 		_dev_args_fail_all(devs);
 		return 0;
 	}

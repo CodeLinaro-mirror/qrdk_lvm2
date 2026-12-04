@@ -247,7 +247,7 @@ void dev_args_filter_clear(struct cmd_context *cmd, struct dm_list *devs);
 int dev_args_filter_nodata(struct cmd_context *cmd, struct dm_list *devs);
 int dev_args_filter_read(struct cmd_context *cmd, struct dm_list *devs);
 int dev_passes_filter_nodata(struct cmd_context *cmd, struct device *dev);
-int dev_args_old_ext_version(struct dm_list *devs);
+int dev_args_check_old_ext_version(struct dm_list *devs);
 int dev_args_label_scan(struct cmd_context *cmd, struct dm_list *devs);
 int dev_open_excl(struct device *dev);
 int dev_args_any_failed(struct dm_list *devs);

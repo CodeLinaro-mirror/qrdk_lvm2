@@ -64,7 +64,7 @@ static int _pvresize_lock_global(struct cmd_context *cmd, int argc, char **argv,
 	if (!dev_args_filter_read(cmd, &params->devs))
 		return_0;
 
-	if (dev_args_old_ext_version(&params->devs))
+	if (!dev_args_check_old_ext_version(&params->devs))
 		return_0;
 
 	/* Resizing VG-owned PVs is protected by the VG lock. */
