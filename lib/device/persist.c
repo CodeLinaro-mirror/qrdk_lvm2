@@ -2582,6 +2582,14 @@ static int _get_global_pr_key(struct cmd_context *cmd, char *key_buf)
 }
 
 /*
+ * lock_global_devs() is eventually followed by unlock_global_devs().
+ * When lock_ acquired PR on the devs, then unlock_ releases the PR.
+ *
+ * Calling _skip_unlock_global_devs() between lock_ and unlock_ tells
+ * unlock to skip releasing the PR.  It does this because the PR has
+ * been handed off to the VG to use for VG protection instead of
+ * global device protection.
+ *
  * The update functions stop the PR key that lock_global_devs() took on the
  * devs, and then start PR with potentially new key and mode to match the
  * requirements for the ongoing operation of the VG (although the key/mode
@@ -2590,7 +2598,7 @@ static int _get_global_pr_key(struct cmd_context *cmd, char *key_buf)
  * to remain on the VG during normal operation.
  */
 
-static void _global_pr_handed_off(struct cmd_context *cmd)
+static void _skip_unlock_global_devs(struct cmd_context *cmd)
 {
 	if (cmd->global_devs.held == GLOBAL_DEVS_PR)
 		cmd->global_devs.handed_off = 1;
@@ -3008,7 +3016,7 @@ int persist_vgcreate_update(struct cmd_context *cmd, struct volume_group *vg,
 		log_warn("WARNING: failed to stop PR with key %s.", our_key_buf_stop);
 	} else {
 		stop_done = 1;
-		_global_pr_handed_off(cmd);    /* unlock_global_devs shouldn't release the PR */
+		_skip_unlock_global_devs(cmd); /* unlock_global_devs shouldn't release the PR */
 		cmd->global_devs.begin_pr = 0; /* persist_vgcreate_end shouldn't release the PR */
 	}
 
@@ -3028,7 +3036,7 @@ int persist_vgcreate_update(struct cmd_context *cmd, struct volume_group *vg,
 	 * may have originally acquired the PR).  So, unlock_global_devs
 	 * or persist_vgcreate_end should not attempt to release the PR.
 	 */
-	_global_pr_handed_off(cmd);    /* unlock_global_devs shouldn't release the PR */
+	_skip_unlock_global_devs(cmd); /* unlock_global_devs shouldn't release the PR */
 	cmd->global_devs.begin_pr = 0; /* persist_vgcreate_end shouldn't release the PR */
 
 	/*
@@ -3205,7 +3213,7 @@ int persist_vgextend_update(struct cmd_context *cmd, struct volume_group *vg,
 	 * With the global key stopped, mark it handed off so that
 	 * unlock_global_devs will not attempt to stop it.
 	 */
-	_global_pr_handed_off(cmd);
+	_skip_unlock_global_devs(cmd);
 
 	ret = _get_our_key_verified(cmd, vg, our_key_buf, NULL);
 	if (ret <= 0)
