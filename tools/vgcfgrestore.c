@@ -15,7 +15,6 @@
 
 #include "tools.h"
 #include "libdm/libdevmapper.h"
-#include "libdm/misc/dm-ioctl.h"
 
 /*
  * Check if there are any active volumes from restored vg_name.
@@ -26,7 +25,7 @@ static int _check_all_dm_devices(const char *vg_name, unsigned *found)
 {
 	struct dm_task *dmt;
 	struct dm_names *names;
-	char vgname_buf[DM_NAME_LEN * 2];
+	char vgname_buf[NAME_LEN * 2];
 	char *vgname, *lvname, *lvlayer;
 	unsigned next = 0;
 	int r = 1;
