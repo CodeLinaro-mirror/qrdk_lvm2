@@ -374,6 +374,7 @@ teardown_devs_prefixed() {
 	local IFS=$IFS_NL
 	local once=1
 	local dm
+	local DM_NAME DM_OPEN
 
 	rm -rf "${TESTDIR:?}/dev/$prefix*"
 
@@ -423,7 +424,9 @@ teardown_devs_prefixed() {
 
 			for dm in $(dm_info name,open --separator ';'  --nameprefixes --unquoted --sort open,"$sortby" -S "name=~$prefix || uuid=~$prefix" --mangle none || true) ; do
 				[[ "$dm" != "No devices found" ]] || break 2
-				eval "$dm" 2>/dev/null
+				DM_NAME=${dm#DM_NAME=}
+				DM_OPEN=${DM_NAME##*;DM_OPEN=}
+				DM_NAME=${DM_NAME%;DM_OPEN="$DM_OPEN"}
 				local force="-f"
 				if [[ "$i" = 0 ]]; then
 					if [[ "$once" = 1  ]]; then
