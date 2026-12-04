@@ -271,8 +271,8 @@ int dev_args_accepted_for_vgcreate(struct cmd_context *cmd, struct dm_list *devs
 				   struct pvcreate_params *pp);
 int vgcreate_user_prompt(struct cmd_context *cmd, struct dm_list *devs, int *repeat);
 int dev_args_pv_orphans_read(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs);
-int dev_args_to_device_list(struct cmd_context *cmd, struct dm_list *args,
-			    struct dm_list *devs, int skip_failed);
+int dev_args_to_device_list(struct cmd_context *cmd, struct dm_list *dev_args,
+			    struct dm_list *dev_list, int skip_failed);
 int dev_args_all_pv_orphans(struct dm_list *devs);
 int dev_args_all_vg_members(struct dm_list *devs);
 int lock_global_dev_args(struct cmd_context *cmd, struct dm_list *devs);

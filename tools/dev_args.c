@@ -79,20 +79,20 @@
  * Create a list of struct device_list from a list of device_arg, for functions
  * that take device_list.
  */
-int dev_args_to_device_list(struct cmd_context *cmd, struct dm_list *args,
-			    struct dm_list *devs, int skip_failed)
+int dev_args_to_device_list(struct cmd_context *cmd, struct dm_list *dev_args,
+			    struct dm_list *dev_list, int skip_failed)
 {
 	struct device_arg *da;
 
-	dm_list_init(devs);
+	dm_list_init(dev_list); /* struct device_list */
 
-	dm_list_iterate_items(da, args) {
+	dm_list_iterate_items(da, dev_args) {
 		if (!da->dev)
 			continue;
 		if (skip_failed && da->failed)
 			continue;
-		/* allocates struct device_list for dev and adds it to devs */
-		if (!device_list_add(cmd->mem, devs, da->dev))
+		/* allocates struct device_list for dev and adds it to dev_list */
+		if (!device_list_add(cmd->mem, dev_list, da->dev))
 			return_0;
 	}
 
@@ -197,18 +197,18 @@ int dev_open_excl(struct device *dev)
  * The filters are checked by dev_args_filter_read after this.  The devs are all
  * scanned (including devs with existing lvmcache info from a prior scan.)
  */
-int dev_args_label_scan(struct cmd_context *cmd, struct dm_list *devs)
+int dev_args_label_scan(struct cmd_context *cmd, struct dm_list *dev_args)
 {
-	struct dm_list scan_devs;
+	struct dm_list dev_list;
 
-	if (!dev_args_to_device_list(cmd, devs, &scan_devs, 1)) {
-		_dev_args_fail_all(devs);
+	if (!dev_args_to_device_list(cmd, dev_args, &dev_list, 1)) {
+		_dev_args_fail_all(dev_args);
 		return_0;
 	}
 
-	log_debug("Scanning devices (%u).", dm_list_size(&scan_devs));
-	if (!label_scan_devs(cmd, cmd->filter, &scan_devs)) {
-		_dev_args_fail_all(devs);
+	log_debug("Scanning devices (%u).", dm_list_size(&dev_list));
+	if (!label_scan_devs(cmd, cmd->filter, &dev_list)) {
+		_dev_args_fail_all(dev_args);
 		return_0;
 	}
 
@@ -295,9 +295,9 @@ int dev_args_all_vg_members(struct dm_list *devs)
 	return 1;
 }
 
-int lock_global_dev_args(struct cmd_context *cmd, struct dm_list *args)
+int lock_global_dev_args(struct cmd_context *cmd, struct dm_list *dev_args)
 {
-	struct dm_list devs;
+	struct dm_list dev_list;
 
 	/*
 	 * Only take PR on the devs that have not failed a check: taking PR on
@@ -307,25 +307,25 @@ int lock_global_dev_args(struct cmd_context *cmd, struct dm_list *args)
 	 * registered and are released by unlock_global_dev_args, which uses
 	 * all the devs (stopping PR on a dev without our key is a no-op.)
 	 */
-	if (!dev_args_to_device_list(cmd, args, &devs, 1))
+	if (!dev_args_to_device_list(cmd, dev_args, &dev_list, 1))
 		return_0;
 
-	if (dm_list_empty(&devs)) {
+	if (dm_list_empty(&dev_list)) {
 		log_debug("No devices to protect with global lock or PR.");
 		return 1;
 	}
 
-	return lock_global_devs(cmd, &devs);
+	return lock_global_devs(cmd, &dev_list);
 }
 
-int unlock_global_dev_args(struct cmd_context *cmd, struct dm_list *args)
+int unlock_global_dev_args(struct cmd_context *cmd, struct dm_list *dev_args)
 {
-	struct dm_list devs;
+	struct dm_list dev_list;
 
-	if (!dev_args_to_device_list(cmd, args, &devs, 0))
+	if (!dev_args_to_device_list(cmd, dev_args, &dev_list, 0))
 		return_0;
 
-	return unlock_global_devs(cmd, &devs);
+	return unlock_global_devs(cmd, &dev_list);
 }
 
 int dev_args_any_failed(struct dm_list *devs)
@@ -377,23 +377,23 @@ void dev_args_label_drop(struct cmd_context *cmd, struct dm_list *devs)
  * A dev that cannot be opened or read, or no longer passes the filters,
  * is marked failed.
  */
-int dev_args_label_scan_excl(struct cmd_context *cmd, struct dm_list *devs)
+int dev_args_label_scan_excl(struct cmd_context *cmd, struct dm_list *dev_args)
 {
-	struct dm_list scan_devs;
+	struct dm_list dev_list;
 	int ret = 1;
 
-	if (!dev_args_to_device_list(cmd, devs, &scan_devs, 1))
+	if (!dev_args_to_device_list(cmd, dev_args, &dev_list, 1))
 		return_0;
 
-	dev_args_filter_clear(cmd, devs);
+	dev_args_filter_clear(cmd, dev_args);
 
 	log_debug("Rescanning and filtering devices with exclusive open.");
-	if (!label_scan_devs_excl(cmd, cmd->filter, &scan_devs)) {
+	if (!label_scan_devs_excl(cmd, cmd->filter, &dev_list)) {
 		log_debug("Failed to rescan devs excl.");
 		ret = 0;
 	}
 
-	if (!dev_args_filter_read(cmd, devs))
+	if (!dev_args_filter_read(cmd, dev_args))
 		ret = 0;
 
 	return ret;
@@ -1633,7 +1633,7 @@ int dev_args_accepted_for_vgextend_early(struct cmd_context *cmd, struct dm_list
 int dev_args_accepted_for_vgextend(struct cmd_context *cmd, struct dm_list *devs,
 				   struct volume_group *vg, struct pvcreate_params *pp)
 {
-	DM_LIST_INIT(new_devs);
+	DM_LIST_INIT(dev_list);
 	struct device_arg *da;
 	struct pv_list *pvl;
 	uint32_t new_count = 0;
@@ -1671,12 +1671,12 @@ int dev_args_accepted_for_vgextend(struct cmd_context *cmd, struct dm_list *devs
 		return 0;
 	}
 
-	if (!dev_args_to_device_list(cmd, devs, &new_devs, 1)) {
+	if (!dev_args_to_device_list(cmd, devs, &dev_list, 1)) {
 		_dev_args_fail_all(devs);
 		return_0;
 	}
 
-	if (!vg_check_devs_block_sizes(vg, &new_devs)) {
+	if (!vg_check_devs_block_sizes(vg, &dev_list)) {
 		_dev_args_fail_all(devs);
 		return 0;
 	}
