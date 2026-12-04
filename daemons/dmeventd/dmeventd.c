@@ -1302,7 +1302,7 @@ static int _event_wait(struct thread_status *thread)
 	sigset_t set, old;
 	int ret = DM_WAIT_RETRY;
 	struct dm_info info;
-	struct device_data dd = { 0 };
+	struct device_data dd = { { 0 } };
 	int have_dd = 0;
 	int task_result;
 	int r;
@@ -1946,7 +1946,7 @@ static int _register_for_event(struct message_data *message_data)
 	int ret = 0;
 	struct thread_status *thread;
 	struct dso_data *dso_data;
-	struct device_data dd = { 0 };
+	struct device_data dd = { { 0 } };
 
 	/* A registration must name the DSO and the device to monitor */
 	if (!message_data->dso_name || !message_data->device_uuid) {
