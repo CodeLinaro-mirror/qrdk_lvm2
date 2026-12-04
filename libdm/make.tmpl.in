@@ -198,6 +198,14 @@ INSTALL_SCRIPT = $(INSTALL) -p $(M_INSTALL_PROGRAM)
 .SUFFIXES: .c .cpp .d .o .so .a .po .pot .mo .dylib
 
 ifneq (,$(findstring gcc,$(notdir $(CC))))
+# Use pipes instead of temporary files between compiler stages.
+ifeq (,$(findstring -pipe,$(CFLAGS)))
+  CFLAGS += -pipe
+endif
+ifeq (,$(findstring -pipe,$(CXXFLAGS)))
+  CXXFLAGS += -pipe
+endif
+
 WFLAGS += \
 	-Wall \
 	-Wcast-align \
