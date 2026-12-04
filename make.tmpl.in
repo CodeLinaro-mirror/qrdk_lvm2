@@ -237,7 +237,7 @@ WFLAGS += \
 	-Wall \
 	-Wcast-align \
 	-Wfloat-equal \
-	-Wformat-security \
+	-Werror=format-security \
 	-Winline \
 	-Wmissing-format-attribute \
 	-Wmissing-include-dirs \
