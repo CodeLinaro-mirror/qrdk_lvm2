@@ -222,6 +222,8 @@ WCFLAGS += \
 	-Wuninitialized
 
 ifeq ("@HAVE_WJUMP@", "yes")
+# GCC 4.3/4.4 -Wlogical-op is broken; -Wjump-misses-init is 4.5+.
+WFLAGS += -Wlogical-op
 WCFLAGS += -Wjump-misses-init
 endif
 
@@ -230,7 +232,6 @@ WFLAGS += \
 	-Wclobbered \
 	-Wempty-body \
 	-Wignored-qualifiers \
-	-Wlogical-op \
 	-Wtype-limits
 
 WCFLAGS += \
