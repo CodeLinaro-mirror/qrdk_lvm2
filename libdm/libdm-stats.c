@@ -4297,17 +4297,6 @@ merge:
 	return (overlap == 0);
 }
 
-static void _stats_copy_histogram_bounds(struct dm_histogram *to,
-					 struct dm_histogram *from)
-{
-	int i;
-
-	to->nr_bins = from->nr_bins;
-
-	for (i = 0; i < to->nr_bins; i++)
-		to->bins[i].upper = from->bins[i].upper;
-}
-
 /*
  * Create a new group in stats handle dms from the group description
  * passed in group.
@@ -4493,6 +4482,17 @@ int dm_stats_get_group_descriptor(const struct dm_stats *dms,
 }
 
 #ifdef HAVE_LINUX_FIEMAP_H
+static void _stats_copy_histogram_bounds(struct dm_histogram *to,
+					 struct dm_histogram *from)
+{
+	int i;
+
+	to->nr_bins = from->nr_bins;
+
+	for (i = 0; i < to->nr_bins; i++)
+		to->bins[i].upper = from->bins[i].upper;
+}
+
 /*
  * Resize the group bitmap corresponding to group_id so that it can
  * contain at least num_regions members.
