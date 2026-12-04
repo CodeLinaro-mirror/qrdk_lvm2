@@ -6,7 +6,9 @@
 #     bootstraps global mode 1 and must not require a PR key (pr_key/host_id).
 # M1: PR is not taken on a device arg that already failed a check.
 # H1: pvchange --uuid with --select or without args is refused instead of
-#     bypassing the global protection and proceeding.
+#     bypassing the global protection and proceeding.  The same applies to
+#     the other pvchange options that can modify orphan PVs
+#     (--metadataignore, --allocatable).
 # M9: pvremove only removes the PV label and leaves other signatures.
 # M10: pvcreate interrupted during the wipe step does not create PVs.
 #
@@ -68,15 +70,23 @@ node2 "lvmpersist read-keys --device $dev3 | grep -q 'keys: none'"
 
 echo "== Test 4 (H1): pvchange --uuid --select or no args is refused =="
 
-# With global protection in use, pvchange --uuid of orphan PVs requires
+# With global protection in use, pvchange of orphan PVs requires
 # explicit device args.  The old code returned an error code from
 # _pvchange_lock_global that the caller treated as success, so the
 # command proceeded with no protection and changed the orphan PV uuids.
+# --metadataignore and --allocatable can also modify orphan PVs, so
+# they are refused the same way without explicit device args.
 
 uuid_before=$(node1 "pvs --noheadings -o uuid $dev3" 2>/dev/null | tr -d ' ')
 
 node1 not pvchange --uuid
 node1 "not pvchange --uuid --select 'pv_name=~sd'"
+
+node1 not pvchange --metadataignore y
+node1 "not pvchange --metadataignore y --select 'pv_name=~sd'"
+
+node1 not pvchange --allocatable y
+node1 "not pvchange --allocatable y --select 'pv_name=~sd'"
 
 uuid_after=$(node1 "pvs --noheadings -o uuid $dev3" 2>/dev/null | tr -d ' ')
 

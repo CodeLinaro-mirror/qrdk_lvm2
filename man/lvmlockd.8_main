@@ -716,7 +716,7 @@ involve changing PR keys and PR modes.
 .IP \[bu] 2
 LVM commands that use global device protection are:
 vgcreate, vgextend, pvcreate, pvremove, pvresize of orphan PVs,
-pvchange --uuid of orphan PVs.
+pvchange of orphan PVs.
 .IP \[bu] 2
 Global protection intentionally fails while mixed global modes are visible
 (resolve as described above.)  But, hosts with mixed lvm versions may

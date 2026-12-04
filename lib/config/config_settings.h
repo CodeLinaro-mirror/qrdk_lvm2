@@ -1231,7 +1231,7 @@ cfg_array(global_lvmlockd_global_CFG, "lvmlockd_global", global_CFG_SECTION, CFG
 	"Without shared storage, no protection is needed.  VG locking/protection covers\n"
 	"devices that are members of a VG, but does not cover devices outside of VGs.\n"
 	"Global devices that are protected include: device args to vgcreate, vgextend,\n"
-	"pvcreate and pvremove, and orphan PVs updated by pvresize or pvchange --uuid.\n"
+	"pvcreate and pvremove, and orphan PVs updated by pvresize or pvchange.\n"
 	"(The VG namespace may be considered global state, but is not protected.)\n"
 	"#\n"
 	"Accepted values:\n"

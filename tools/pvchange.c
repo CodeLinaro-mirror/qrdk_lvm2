@@ -37,12 +37,12 @@ static int _pvchange_lock_global(struct cmd_context *cmd, int argc, char **argv,
 
 	/* With --select the args are not devices, so there are no devs to check. */
 	if ((!argc || arg_is_set(cmd, select_ARG)) && !arg_is_set(cmd, all_ARG)) {
-		log_error("Protecting orphan PVs with PR or the global lock requires explicit PV device arguments for pvchange --uuid.");
+		log_error("Protecting orphan PVs with PR or the global lock requires explicit PV device arguments for pvchange of orphan PVs.");
 		return 0;
 	}
 
 	if (arg_is_set(cmd, all_ARG))
-		log_warn("WARNING: Skipping orphan PVs for pvchange --uuid --all (orphan PVs are protected with PR or the global lock.)");
+		log_warn("WARNING: Skipping orphan PVs for pvchange --all (orphan PVs are protected with PR or the global lock.)");
 
 	/* The global flock must precede clear_hint_file()'s hints lock. */
 	if (!lockf_global(cmd, "ex"))
@@ -128,7 +128,7 @@ static int _pvchange_single(struct cmd_context *cmd, struct volume_group *vg,
 	params->total++;
 
 	if (params->skip_orphans && is_orphan(pv)) {
-		log_verbose("Skipping orphan PV %s for pvchange --uuid.", pv_name);
+		log_verbose("Skipping orphan PV %s.", pv_name);
 		return ECMD_PROCESSED;
 	}
 
@@ -336,8 +336,8 @@ int pvchange(struct cmd_context *cmd, int argc, char **argv)
 
 	set_pv_notify(cmd);
 
-	if (arg_is_set(cmd, uuid_ARG)) {
-		/* --uuid is the only option that can modify orphan PVs and may need global locking */
+	if (arg_is_set(cmd, uuid_ARG) || arg_is_set(cmd, metadataignore_ARG) || arg_is_set(cmd, allocatable_ARG)) {
+		/* --uuid, --metadataignore, --allocatable are the only pvchange options that modify orphan PVs */
 		if (!_pvchange_lock_global(cmd, argc, argv, &params)) {
 			ret = ECMD_FAILED;
 			goto out;

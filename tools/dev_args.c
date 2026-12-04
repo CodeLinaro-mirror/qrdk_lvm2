@@ -41,7 +41,7 @@
  * - pvremove
  * - vgcreate
  * - vgextend
- * - pvchange --uuid of orphan PVs
+ * - pvchange of orphan PVs (--uuid, --metadataignore, --allocatable)
  * - pvresize of orphan PVs
  *
  * (The last two commands are not frequently used.)
