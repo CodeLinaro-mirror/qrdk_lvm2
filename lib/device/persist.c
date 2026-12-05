@@ -2494,7 +2494,7 @@ int persist_upgrade_ex(struct cmd_context *cmd, struct volume_group *vg, uint64_
 		memcpy(new_key_buf, our_key_buf, PR_KEY_BUF_SIZE);
 	} else if (local_host_id) {
 		/* The ex access key uses 0's in place of the generation number. */
-		if (dm_snprintf(new_key_buf, sizeof(our_key_buf), "0x100000000000%04x",
+		if (dm_snprintf(new_key_buf, sizeof(new_key_buf), "0x100000000000%04x",
 				(unsigned) local_host_id) != 18) {
 			log_error("Failed to format key string for host_id %d.", local_host_id);
 			return 0;
