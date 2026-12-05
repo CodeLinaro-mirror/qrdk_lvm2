@@ -14,9 +14,7 @@
 
 #include "units.h"
 #include "lib/misc/lib.h"
-#include <sys/sysmacros.h>
 #include <sys/wait.h>
-#include <mntent.h>
 #include <pthread.h>
 
 #define process_event snapshot_test_process_event
@@ -65,52 +63,22 @@ static int _pthread_kill(pthread_t thread, int sig)
 	return 0;
 }
 /*
- * The plugin reads the mount table with setmntent()/getmntent_r(), so the
- * mock serves a fixed entry list instead of a stream: a stat failure, a
- * regular file, an unrelated device and the snapshot itself.  The fields
- * are mnt_fsname and mnt_dir (the two the plugin reads), then type,
- * options, frequency and pass number.
+ * The plugin finds the mount to unmount through dm_mountinfo_read(), which
+ * reports the device numbers taken from mountinfo.  The mock feeds it a
+ * non-matching device followed by the snapshot itself.
  */
-static struct mntent _mount_entries[] = {
-	{ (char *) "/missing",  (char *) "/skip",       NULL, NULL, 0, 0 },
-	{ (char *) "/regular",  (char *) "/skip",       NULL, NULL, 0, 0 },
-	{ (char *) "/other",    (char *) "/skip",       NULL, NULL, 0, 0 },
-	{ (char *) "/snapshot", (char *) "/test-mount", NULL, NULL, 0, 0 },
-};
-static unsigned _mount_entry;
-
-static FILE *_mounts_open(const char *path, const char *mode)
+static int _mountinfo_read(dm_mountinfo_line_callback_fn read_fn, void *cb_data)
 {
-	T_ASSERT(!strcmp(path, PROC_MOUNTS));
-	T_ASSERT(!strcmp(mode, "r"));
 	_mount_reads++;
-	_mount_entry = 0;
-	/* Opaque non-NULL handle; getmntent_r() is mocked too. */
-	return _mount_result ? (FILE *) _mount_entries : NULL;
-}
-static struct mntent *_mounts_get(FILE *stream, struct mntent *entry,
-				  char *buffer, int buffer_size)
-{
-	T_ASSERT(stream == (FILE *) _mount_entries);
-	T_ASSERT(buffer && buffer_size > 0);
-	if (_mount_entry >= DM_ARRAY_SIZE(_mount_entries))
-		return NULL;
-	*entry = _mount_entries[_mount_entry++];
-	return entry;
-}
-static int _mounts_close(FILE *stream)
-{
-	T_ASSERT(stream == (FILE *) _mount_entries);
-	return 1;
-}
-static int _mount_stat(const char *path, struct stat *st)
-{
-	memset(st, 0, sizeof(*st));
-	if (!strcmp(path, "/missing"))
-		return -1;
-	st->st_mode = !strcmp(path, "/regular") ? S_IFREG : S_IFBLK;
-	st->st_rdev = makedev(253, !strcmp(path, "/snapshot") ? 7 : 8);
-	return 0;
+
+	if (!_mount_result)
+		return 0;
+
+	/* The unrelated device must not be unmounted. */
+	if (!read_fn((char *) "", 253, 8, (char *) "/skip", cb_data))
+		return 0;
+
+	return read_fn((char *) "", 253, 7, (char *) "/test-mount", cb_data);
 }
 static pid_t _fork(void)
 {
@@ -130,10 +98,7 @@ static pid_t _waitpid(pid_t pid, int *status, int options)
 #define dm_task_get_info _task_info
 #define dm_get_next_target _next_target
 #define pthread_kill _pthread_kill
-#define setmntent _mounts_open
-#define getmntent_r _mounts_get
-#define endmntent _mounts_close
-#define stat(path, st) _mount_stat(path, st)
+#define dm_mountinfo_read _mountinfo_read
 #define fork _fork
 #define waitpid _waitpid
 #undef DM_EVENT_LOG_FN
@@ -310,7 +275,7 @@ static void _zero_total(void *fixture) { _terminal(fixture, "0/0 0"); }
  * Without device identity no unmount is attempted. */
 static void _info_failure(void *fixture) { _info_result = 0; _invalid(fixture); }
 /*
- * An unavailable /proc/mounts list suppresses the unmount. */
+ * An unreadable mountinfo list suppresses the unmount. */
 static void _mount_failure(void *fixture) { _mount_result = 0; _invalid(fixture); }
 /*
  * A failed unmount fork leaves the snapshot mounted. */
