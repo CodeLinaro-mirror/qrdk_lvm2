@@ -21,8 +21,13 @@ aux prepare_devs 1
 
 GROUP_NAME="group0"
 
-# Create a region and make it part of a group with an alias
+# Create a region, then group it under an alias
 dmstats create "$dev1"
+
+# A colon would end the alias in the stored group descriptor.
+not dmstats group --alias "bad:alias" --regions 0 "$dev1"
+
+# Group the region with a valid alias.
 dmstats group --alias "$GROUP_NAME" --regions 0 "$dev1"
 dmstats list -ostats_name |& tee out
 grep "$GROUP_NAME" out
