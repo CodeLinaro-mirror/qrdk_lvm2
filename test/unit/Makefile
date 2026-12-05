@@ -38,6 +38,7 @@ UNIT_SOURCE = \
 	test/unit/lockfile_t.c \
 	test/unit/matcher_t.c \
 	test/unit/metadata_security_t.c \
+	test/unit/mountinfo_t.c \
 	test/unit/parse_rx_t.c \
 	test/unit/percent_t.c \
 	test/unit/raid_region_t.c \
