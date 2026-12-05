@@ -1,6 +1,6 @@
 #!/bin/bash
 # T6: persistent_reservations=full without lvmlockd
-# (see PR_POLICY_REDESIGN_20261112.md, formerly global_devices_pr)
+# (formerly global_devices_pr)
 #
 # full protects unowned devices (pvcreate, pvremove, vgcreate,
 # vgextend, pvchange --uuid, pvresize of orphan PVs) with PR on hosts that

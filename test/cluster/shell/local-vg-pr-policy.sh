@@ -1,6 +1,5 @@
 #!/bin/bash
 # persistent_reservations policy values in lvm.conf
-# (see PR_POLICY_REDESIGN_20261112.md)
 #
 # - the setting is a string list in which a single value is currently
 #   used: auto (the default), full or none
