@@ -181,6 +181,8 @@ int lvmcache_contains_lock_type_sanlock(struct cmd_context *cmd);
 void lvmcache_get_global_mode(int *gm_none, int *gm1, int *gm2,
 			      int *locktype_sanlock, int *locktype_other);
 const char *lvmcache_get_lock_type(void);
+/* gl_vgname is set to the VG name holding the global lock when there is
+   exactly one, and may be NULL if unused. */
 void lvmcache_get_global_lock(int *gl_none, int *gl1, int *gl2, char *gl_vgname);
 
 void lvmcache_get_max_name_lengths(struct cmd_context *cmd,

@@ -2165,11 +2165,11 @@ static int _vgchange_global_mode_single(struct cmd_context *cmd, const char *vg_
 {
 	struct logical_volume *lv = vg->sanlock_lv;
 	uint64_t our_key_held = 0;
-	char gl_vgname[NAME_LEN + 1] = { 0 };
 	int gl_none, gl1, gl2;
 	int has_mode_1, has_mode_2, has_lock_1, has_lock_2;
 	int others_have_lock_1, others_have_lock_2;
 	int gm_none, gm1, gm2, ls_sanlock, ls_other;
+	int self_not_gm2;
 	int others_not_gm2;
 	int others_all_gm2;
 	int gl_owner = 0;
@@ -2193,15 +2193,24 @@ static int _vgchange_global_mode_single(struct cmd_context *cmd, const char *vg_
 	has_lock_2 = str_list_match_item(&lv->tags, LOCKD_GLOBAL_LOCK_2_TAG) ? 1 : 0;
 
 	/* The counts come from the label scan and include this VG's own tags. */
-	lvmcache_get_global_lock(&gl_none, &gl1, &gl2, gl_vgname);
+	lvmcache_get_global_lock(&gl_none, &gl1, &gl2, NULL);
 	others_have_lock_1 = (gl1 - has_lock_1) > 0;
 	others_have_lock_2 = (gl2 - has_lock_2) > 0;
 
 	/* Other VGs that use global mode 1, or are untagged (old lvm, global mode 1.) */
 	lvmcache_get_global_mode(&gm_none, &gm1, &gm2, &ls_sanlock, &ls_other);
 
-	/* The mode counts include this VG when it is not using global mode 2. */
-	others_not_gm2 = (gm_none + gm1) - (has_mode_1 || !has_mode_2);
+	/*
+	 * The mode counts include this VG when it is not using global mode 2
+	 * (it has the mode 1 tag, or no mode tag.)
+	 */
+	self_not_gm2 = has_mode_1 || !has_mode_2;
+
+	/*
+	 * Other VGs not using global mode 2: the scan counts of untagged and
+	 * mode 1 VGs, minus this VG itself when it is among them.
+	 */
+	others_not_gm2 = (gm_none + gm1) - self_not_gm2;
 	others_all_gm2 = !others_not_gm2;
 
 	minor = _vg_lockargs_minor(vg);

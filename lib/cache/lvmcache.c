@@ -223,7 +223,7 @@ void lvmcache_get_global_lock(int *gl_none, int *gl1, int *gl2, char *gl_vgname)
 			(*gl_none)++;
 	}
 
-	if (((*gl1 == 1) && !*gl2) || (!*gl1 && (*gl2 == 1)))
+	if (gl_vgname && (((*gl1 == 1) && !*gl2) || (!*gl1 && (*gl2 == 1))))
 		dm_strncpy(gl_vgname, only_gl_vgname, NAME_LEN);
 }
 
