@@ -7938,14 +7938,20 @@ static int _lv_raid_rebuild_or_replace(struct logical_volume *lv,
 	struct dm_list new_meta_lvs, new_data_lvs;
 	struct lv_segment *raid_seg = first_seg(lv);
 	struct lv_list *lvl;
-	char **tmp_names;
+	char *tmp_names[DEFAULT_RAID_MAX_IMAGES * 2] = { 0 };
 	const char *action_str = rebuild ? "rebuild" : "replace";
 	int has_integrity;
 	int known_in_sync;
 	enum raid_read_result read_result;
 	dm_percent_t sync_percent = DM_PERCENT_INVALID;
 
-	tmp_names = alloca(raid_seg->area_count * 2 * sizeof(*tmp_names));
+	if (raid_seg->area_count > DEFAULT_RAID_MAX_IMAGES) {
+		log_error(INTERNAL_ERROR
+			  "Too many images in %s: %u, maximum %u.",
+			  display_lvname(lv), raid_seg->area_count,
+			  (unsigned) DEFAULT_RAID_MAX_IMAGES);
+		return 0;
+	}
 
 	if ((has_integrity = lv_raid_has_integrity(lv))) {
 		if (rebuild) {
