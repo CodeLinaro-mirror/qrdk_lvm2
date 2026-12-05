@@ -23,11 +23,16 @@ aux lvmconf "activation/snapshot_autoextend_percent = 0" \
 
 aux prepare_dmeventd
 aux prepare_vg 2
-# The blank before the digit makes the mount table write the name as
-# "${PREFIX}mnt\040space\0401", which dmeventd must decode before it
-# passes the mount point to umount.
+# The blank makes the mount table write the name with an escaped space,
+# and six 200-blank components make that escaped text longer than
+# PATH_MAX while the real path still fits: decoding from a PATH_MAX copy
+# of the escaped field used to cut the name, and umount got a path that
+# does not exist.
 mntdir="${PREFIX}mnt space 1"
-mntdir_esc="${PREFIX}mnt\\040space\\0401"
+for i in 1 2 3 4 5 6; do
+	mntdir="$mntdir/$(printf '%200s' '')"
+done
+mntdir_esc="${mntdir// /\\040}"
 
 lvcreate -aey -L8 -n base $vg
 mkfs.ext2 "$DM_DEV_DIR/$vg/base"
@@ -35,7 +40,7 @@ mkfs.ext2 "$DM_DEV_DIR/$vg/base"
 lvcreate -s -L4 -n snap $vg/base
 lvchange --monitor y $vg/snap
 
-mkdir "$mntdir"
+mkdir -p "$mntdir"
 # Use remount-ro  to avoid logging kernel WARNING
 mount -o errors=remount-ro "$DM_DEV_DIR/mapper/$vg-snap" "$mntdir"
 
