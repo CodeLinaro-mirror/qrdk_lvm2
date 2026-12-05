@@ -816,7 +816,7 @@ static int _dev_is_partitioned_udev(struct dev_types *dt, struct device *dev)
 		return_0;
 
 	device = (struct udev_device *) ext->handle;
-	if (!(value = udev_device_get_property_value(device, DEV_EXT_UDEV_BLKID_PART_TABLE_TYPE)))
+	if (!udev_device_get_property_value(device, DEV_EXT_UDEV_BLKID_PART_TABLE_TYPE))
 		return 0;
 
 	/*
