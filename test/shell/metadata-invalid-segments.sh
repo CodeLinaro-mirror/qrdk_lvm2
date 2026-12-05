@@ -291,14 +291,257 @@ EOF
 sed -e "s/^usbvg {/$vg {/" -e "s#device = \"/dev/sdz\"#device = \"$dev1\"#" \
 	-e "s/PVPVPV-PVPV-PVPV-PVPV-PVPV-PVPV-PVPVPV/$PVID/" \
 	"$CRAFTED/thinmerge.tmpl" > "$CRAFTED/thinmerge"
-# The NULL origin would crash the import walk with SIGSEGV.  Disable the
-# internal-error abort (the harness exports DM_ABORT_ON_INTERNAL_ERRORS=1,
-# which overrides the config value) so a surviving walk fails cleanly and
-# the exit status still tells the two apart.
+# The NULL origin would crash the import walk with SIGSEGV, so check that
+# the command fails cleanly rather than dying on a signal.
 rc=0
-DM_ABORT_ON_INTERNAL_ERRORS=0 \
-	vgcfgrestore --force --test -f "$CRAFTED/thinmerge" "$vg" \
+vgcfgrestore --force --test -f "$CRAFTED/thinmerge" "$vg" \
 	2>"$CRAFTED/thinmerge.err" || rc=$?
 test "$rc" -lt 128
+grep "merge LV is not flagged as a thin LV" "$CRAFTED/thinmerge.err"
+
+# ANT-2026-BLQFZ1FN: two thin segments name the same merge LV.  Each
+# attach_pool_lv() points the origin's ->snapshot at its own segment, so
+# the last one wins and the first segment no longer matches the back
+# pointer.
+cat > "$CRAFTED/thinpair.tmpl" <<'EOF'
+usbvg {
+	id = "VGVGVG-VGVG-VGVG-VGVG-VGVG-VGVG-VGVGVG"
+	seqno = 1
+	format = "lvm2"
+	status = ["RESIZEABLE", "READ", "WRITE"]
+	flags = []
+	extent_size = 8192
+	max_lv = 0
+	max_pv = 0
+	metadata_copies = 0
+
+	physical_volumes {
+		pv0 {
+			id = "PVPVPV-PVPV-PVPV-PVPV-PVPV-PVPV-PVPVPV"
+			device = "/dev/sdz"
+			status = ["ALLOCATABLE"]
+			flags = []
+			dev_size = 131072
+			pe_start = 2048
+			pe_count = 15
+		}
+	}
+
+	logical_volumes {
+		pool {
+			id = "LVPOOL-LVPO-OLLV-POOL-LVPO-OLLV-POOLLV"
+			status = ["READ", "WRITE", "VISIBLE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "thin-pool"
+				metadata = "pool_tmeta"
+				pool = "pool_tdata"
+				transaction_id = 1
+				chunk_size = 128
+				discards = "passdown"
+			}
+		}
+		origin {
+			id = "LVORIG-LVOR-IGLV-ORIG-LVOR-IGLV-ORIGLV"
+			status = ["READ", "WRITE", "VISIBLE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "thin"
+				thin_pool = "pool"
+				transaction_id = 0
+				device_id = 1
+			}
+		}
+		snap1 {
+			id = "LVSNAP-LVSN-APLV-SNAP-LVSN-APLV-SNAPLV"
+			status = ["READ", "WRITE", "VISIBLE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "thin"
+				thin_pool = "pool"
+				transaction_id = 0
+				device_id = 2
+				origin = "origin"
+				merge = "origin"
+			}
+		}
+		snap2 {
+			id = "LVSNAQ-LVSN-APLV-SNAQ-LVSN-APLV-SNAQLV"
+			status = ["READ", "WRITE", "VISIBLE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "thin"
+				thin_pool = "pool"
+				transaction_id = 0
+				device_id = 3
+				origin = "origin"
+				merge = "origin"
+			}
+		}
+		pool_tmeta {
+			id = "LVMETA-LVME-TALV-META-LVME-TALV-METALV"
+			status = ["READ", "WRITE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 1
+				type = "striped"
+				stripe_count = 1
+				stripes = ["pv0", 0]
+			}
+		}
+		pool_tdata {
+			id = "LVDATA-LVDA-TALV-DATA-LVDA-TALV-DATALV"
+			status = ["READ", "WRITE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "striped"
+				stripe_count = 1
+				stripes = ["pv0", 1]
+			}
+		}
+	}
+}
+contents = "Text Format Volume Group"
+version = 1
+description = ""
+creation_host = "elsewhere"
+creation_time = 1700000000
+EOF
+sed -e "s/^usbvg {/$vg {/" -e "s#device = \"/dev/sdz\"#device = \"$dev1\"#" \
+	-e "s/PVPVPV-PVPV-PVPV-PVPV-PVPV-PVPV-PVPVPV/$PVID/" \
+	"$CRAFTED/thinpair.tmpl" > "$CRAFTED/thinpair"
+# The invalid segment must be rejected while the restore is prepared, not
+# reported as an internal error by vg_validate().
+rc=0
+vgcfgrestore --force --test -f "$CRAFTED/thinpair" "$vg" \
+	2>"$CRAFTED/thinpair.err" || rc=$?
+test "$rc" -lt 128
+grep "merge LV is merging another snapshot" "$CRAFTED/thinpair.err"
+
+# ANT-2026-BLQFZ1FN: two old-style snapshot segments name the same origin.
+# The second init_snapshot_merge() overwrites origin->snapshot, so the
+# first segment no longer matches the back pointer.
+cat > "$CRAFTED/snappair.tmpl" <<'EOF'
+usbvg {
+	id = "VGVGVG-VGVG-VGVG-VGVG-VGVG-VGVG-VGVGVG"
+	seqno = 1
+	format = "lvm2"
+	status = ["RESIZEABLE", "READ", "WRITE"]
+	flags = []
+	extent_size = 8192
+	max_lv = 0
+	max_pv = 0
+	metadata_copies = 0
+
+	physical_volumes {
+		pv0 {
+			id = "PVPVPV-PVPV-PVPV-PVPV-PVPV-PVPV-PVPVPV"
+			device = "/dev/sdz"
+			status = ["ALLOCATABLE"]
+			flags = []
+			dev_size = 131072
+			pe_start = 2048
+			pe_count = 15
+		}
+	}
+
+	logical_volumes {
+		base {
+			id = "5jPyBO-beGA-9lPo-84VZ-LhY6-H3Ua-gMj2Im"
+			status = ["READ", "WRITE", "VISIBLE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "striped"
+				stripe_count = 1
+				stripes = ["pv0", 0]
+			}
+		}
+		cow1 {
+			id = "5qoVy4-NohT-dd1A-PQus-dpk4-TiVR-4DKFIP"
+			status = ["READ", "WRITE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "striped"
+				stripe_count = 1
+				stripes = ["pv0", 2]
+			}
+		}
+		snapshot1 {
+			id = "pTYjPP-M0EW-Ck3H-QyxD-dOEO-wqt9-w20zbw"
+			status = ["READ", "WRITE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "snapshot"
+				chunk_size = 8
+				origin = "base"
+				merging_store = "cow1"
+			}
+		}
+		cow2 {
+			id = "5qoVy4-NohT-dd1A-PQus-dpk4-TiVR-4DKFIR"
+			status = ["READ", "WRITE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "striped"
+				stripe_count = 1
+				stripes = ["pv0", 4]
+			}
+		}
+		snapshot2 {
+			id = "pTYjPP-M0EW-Ck3H-QyxD-dOEO-wqt9-w20zbx"
+			status = ["READ", "WRITE"]
+			flags = []
+			segment_count = 1
+			segment1 {
+				start_extent = 0
+				extent_count = 2
+				type = "snapshot"
+				chunk_size = 8
+				origin = "base"
+				merging_store = "cow2"
+			}
+		}
+	}
+}
+contents = "Text Format Volume Group"
+version = 1
+description = ""
+creation_host = "elsewhere"
+creation_time = 1700000000
+EOF
+sed -e "s/^usbvg {/$vg {/" -e "s#device = \"/dev/sdz\"#device = \"$dev1\"#" \
+	-e "s/PVPVPV-PVPV-PVPV-PVPV-PVPV-PVPV-PVPVPV/$PVID/" \
+	"$CRAFTED/snappair.tmpl" > "$CRAFTED/snappair"
+not vgcfgrestore --test -f "$CRAFTED/snappair" "$vg" 2>"$CRAFTED/snappair.err"
+grep "origin LV is merging another snapshot" "$CRAFTED/snappair.err"
 
 vgremove -ff "$vg"
