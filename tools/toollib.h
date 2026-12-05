@@ -254,14 +254,14 @@ int dev_args_any_failed(struct dm_list *devs);
 int dev_args_all_failed(struct dm_list *devs);
 void dev_args_label_drop(struct cmd_context *cmd, struct dm_list *devs);
 int dev_args_label_scan_excl(struct cmd_context *cmd, struct dm_list *devs);
-void dev_args_close(struct cmd_context *cmd, struct dm_list *devs);
+void dev_args_close(struct dm_list *devs);
 int dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs);
 int pvremove_user_prompt(struct cmd_context *cmd, struct dm_list *devs, int *repeat);
 int dev_args_accepted_for_pvcreate(struct cmd_context *cmd, struct dm_list *devs,
 				   struct pvcreate_params *pp);
 int pvcreate_user_prompt(struct cmd_context *cmd, struct dm_list *devs, int *repeat);
 int dev_args_wipe_and_zero(struct cmd_context *cmd, struct dm_list *devs);
-int dev_args_label_remove(struct cmd_context *cmd, struct dm_list *devs);
+int dev_args_label_remove(struct dm_list *devs);
 int dev_args_pv_setup_and_zero(struct cmd_context *cmd, struct dm_list *devs,
 			       struct pv_create_args *pva, struct dm_list *pvs);
 int dev_args_pv_write(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs);

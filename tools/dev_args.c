@@ -412,7 +412,7 @@ int dev_args_label_scan_excl(struct cmd_context *cmd, struct dm_list *dev_args)
  * written back first, but a failed write-back is not reported.  Later reads
  * and writes reopen the dev non-excl.
  */
-void dev_args_close(struct cmd_context *cmd, struct dm_list *devs)
+void dev_args_close(struct dm_list *devs)
 {
 	struct device_arg *da;
 
@@ -486,7 +486,7 @@ int dev_args_wipe_and_zero(struct cmd_context *cmd, struct dm_list *devs)
  * with PR or the global lock, which the check-before-protect ordering
  * tries to avoid.)
  */
-int dev_args_label_remove(struct cmd_context *cmd, struct dm_list *devs)
+int dev_args_label_remove(struct dm_list *devs)
 {
 	struct device_arg *da;
 	int ret = 1;

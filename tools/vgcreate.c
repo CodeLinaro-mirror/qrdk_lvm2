@@ -346,7 +346,7 @@ int vgcreate(struct cmd_context *cmd, int argc, char **argv)
 	 * opens to be closed so that dm devs can be created from them (lvmlock.)
 	 */
 	if (is_lockd_type(vp_new.lock_type))
-		dev_args_close(cmd, &devs);
+		dev_args_close(&devs);
 
 	if (!lockd_init_vg(cmd, vg, vp_new.lock_type, 0,
 			   arg_str_value(cmd, setlockargs_ARG, NULL),

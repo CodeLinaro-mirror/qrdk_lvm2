@@ -93,7 +93,7 @@ int pvremove(struct cmd_context *cmd, int argc, char **argv)
 	 * are not wiped (the user is not prompted about them), and the start
 	 * of the devs is not zeroed; pvremove only removes the PV label.
 	 */
-	if (!dev_args_label_remove(cmd, &devs)) {
+	if (!dev_args_label_remove(&devs)) {
 		if (sigint_caught()) {
 			log_error("Interrupted while removing labels.");
 			goto out;
