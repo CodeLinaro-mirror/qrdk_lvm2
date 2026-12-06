@@ -435,3 +435,17 @@ int lock_global_convert(struct cmd_context *cmd, const char *mode)
 
 	return 1;
 }
+
+#ifndef LVMLOCKD_SUPPORT
+/*
+ * Without lvmlockd "none" and the legacy "clvm" type are still local VGs.
+ * Any other non-empty type names a shared VG this build cannot use, so
+ * report it as a lockd type and let callers refuse it instead of silently
+ * treating it as a local one.
+ */
+int is_lockd_type(const char *lock_type)
+{
+	return lock_type && lock_type[0] &&
+	       strcmp(lock_type, "none") && strcmp(lock_type, "clvm");
+}
+#endif

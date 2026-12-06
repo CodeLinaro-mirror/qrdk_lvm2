@@ -76,21 +76,7 @@ struct lockd_state {
 struct lvresize_params;
 struct lvcreate_params;
 
-#ifdef LVMLOCKD_SUPPORT
 int is_lockd_type(const char *lock_type);
-#else
-/*
- * Without lvmlockd "none" and the legacy "clvm" type are still local VGs.
- * Any other non-empty type names a shared VG this build cannot use, so
- * report it as a lockd type and let callers refuse it instead of silently
- * treating it as a local one.
- */
-static inline int is_lockd_type(const char *lock_type)
-{
-	return lock_type && lock_type[0] &&
-	       strcmp(lock_type, "none") && strcmp(lock_type, "clvm");
-}
-#endif
 
 static inline int vg_is_shared(const struct volume_group *vg)
 {
