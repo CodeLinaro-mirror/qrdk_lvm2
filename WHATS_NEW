@@ -1,5 +1,8 @@
 Version 2.03.45 - 
 ==================
+  Reject invalid thin metadata in vgcfgrestore without an internal error.
+  Use mountinfo device numbers to unmount invalid snapshots in dmeventd.
+  Fix an out-of-bounds read of a short dmeventd reply message.
   Fix dmeventd plugins using the old device name after lvrename or vgrename.
   Fix vgcfgrestore overwriting data past the metadata area.
   Clamp READ KEYS count to the response buffer in persistent reservations.
