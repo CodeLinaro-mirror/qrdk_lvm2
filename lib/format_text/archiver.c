@@ -520,7 +520,7 @@ int backup_restore_from_file(struct cmd_context *cmd, const char *vg_name,
 			     const char *file, int force)
 {
 	struct volume_group *vg;
-	int missing_pvs, r = 0;
+	int missing_pvs, r = 0, warned_thin = 0;
 	const struct lv_list *lvl;
 
 	/*
@@ -531,17 +531,16 @@ int backup_restore_from_file(struct cmd_context *cmd, const char *vg_name,
 
 	/* FIXME: Restore support is missing for now */
 	dm_list_iterate_items(lvl, &vg->lvs) {
-		if (lv_is_thin_type(lvl->lv)) {
+		if (lv_is_thin_type(lvl->lv) && !warned_thin) {
 			if (!force) {
 				log_error("Consider using option --force to restore "
 					  "Volume Group %s with thin volumes.",
 					  vg->name);
 				goto out;
-			} else {
-				log_warn("WARNING: Forced restore of Volume Group "
-					 "%s with thin volumes.", vg->name);
-				break;
 			}
+			log_warn("WARNING: Forced restore of Volume Group "
+				 "%s with thin volumes.", vg->name);
+			warned_thin = 1;
 		}
 		if (!check_lv_segments_complete_vg(lvl->lv))
 			goto_out;
