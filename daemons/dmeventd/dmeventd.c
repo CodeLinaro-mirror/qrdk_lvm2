@@ -158,7 +158,7 @@ static void _libdm_log(int level, const char *file, int line,
 
 /* All dmeventd messages */
 #undef LOG_MESG
-#define LOG_MESG(l, f, ln, e, x...) _dmeventd_log(l, f, ln, e, ## x)
+#define LOG_MESG(l, f, ln, e, ...) _dmeventd_log(l, f, ln, e, __VA_ARGS__)
 __attribute__((format(printf, 5, 6)))
 static void _dmeventd_log(int level, const char *file, int line,
 			  int dm_errno_or_class, const char *format, ...)
