@@ -6509,7 +6509,7 @@ static int remove_inactive_lvs(struct list_head *vg_lockd)
 	 */
 
 	do {
-		names = (struct dm_names *)((char *) names + next);
+		names = (struct dm_names *)(void *) ((char *) names + next);
 
 		dm_uuid = get_dm_uuid(names->name);
 		if (!dm_uuid)

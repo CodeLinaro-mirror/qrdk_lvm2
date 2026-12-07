@@ -494,7 +494,7 @@ static int _filemap_monitor_get_events(struct filemap_monitor *fm)
 		goto out;
 
 	for (ptr = buf; ptr < buf + len; ptr += sizeof(*event) + event->len) {
-		event = (struct inotify_event *) ptr;
+		event = (struct inotify_event *)(void *) ptr;
 		if (event->mask & IN_DELETE_SELF)
 			fm->deleted = 1;
 		if (event->mask & IN_MODIFY)

@@ -2169,7 +2169,7 @@ static int _process_all(const struct command *cmd, const char *subcommand, int a
 	}
 
 	do {
-		names = (struct dm_names *)((char *) names + next);
+		names = (struct dm_names *)(void *) ((char *) names + next);
 		if (!fn(cmd, subcommand, argc, argv, names, 1))
 			r = 0;
 		next = names->next;
@@ -2623,7 +2623,7 @@ static int _targets(CMD_ARGS)
 		printf("%-16s v%u.%u.%u\n", target->name, target->version[0],
 		       target->version[1], target->version[2]);
 
-		target = (struct dm_versions *)((char *) target + target->next);
+		target = (struct dm_versions *)(void *) ((char *) target + target->next);
 	} while (last_target != target);
 
 	r = 1;

@@ -759,7 +759,7 @@ static int _unmarshal_status(struct dm_task *dmt, struct dm_ioctl *dmi)
 	_dm_task_free_targets(dmt);
 
 	for (i = 0; i < dmi->target_count; i++) {
-		spec = (struct dm_target_spec *) outptr;
+		spec = (struct dm_target_spec *)(void *) outptr;
 		if (!dm_task_add_target(dmt, spec->sector_start,
 					spec->length,
 					spec->target_type,
@@ -843,8 +843,8 @@ struct dm_deps *dm_task_get_deps(struct dm_task *dmt)
 		return NULL;
 	}
 
-	return (struct dm_deps *) (((char *) dmt->dmi.v4) +
-				   dmt->dmi.v4->data_start);
+	return (struct dm_deps *)(void *) (((char *) dmt->dmi.v4) +
+				           dmt->dmi.v4->data_start);
 }
 
 /*
@@ -878,14 +878,14 @@ static int _check_has_event_nr(void) {
 
 struct dm_names *dm_task_get_names(struct dm_task *dmt)
 {
-	return (struct dm_names *) (((char *) dmt->dmi.v4) +
-				    dmt->dmi.v4->data_start);
+	return (struct dm_names *)(void *) (((char *) dmt->dmi.v4) +
+				            dmt->dmi.v4->data_start);
 }
 
 struct dm_versions *dm_task_get_versions(struct dm_task *dmt)
 {
-	return (struct dm_versions *) (((char *) dmt->dmi.v4) +
-				       dmt->dmi.v4->data_start);
+	return (struct dm_versions *)(void *) (((char *) dmt->dmi.v4) +
+				               dmt->dmi.v4->data_start);
 }
 
 int dm_task_get_device_list(struct dm_task *dmt, struct dm_list **devs_list,
@@ -908,7 +908,7 @@ int dm_task_get_device_list(struct dm_task *dmt, struct dm_list **devs_list,
 		if (!names->name[0])
 			cnt = -1; /* -> cnt == 0 when no device is really present */
 		do {
-			names1 = (struct dm_names *)((char *) names1 + next);
+			names1 = (struct dm_names *)(void *) ((char *) names1 + next);
 			next = names1->next;
 			++cnt;
 		} while (next);
@@ -931,7 +931,7 @@ int dm_task_get_device_list(struct dm_task *dmt, struct dm_list **devs_list,
 	dm_dev = (struct dm_active_device *) ((long*) (devs + 1) + cnt);
 
 	do {
-		names = (struct dm_names *)((char *) names + next);
+		names = (struct dm_names *)(void *) ((char *) names + next);
 
 		dm_dev->devno = (dev_t) names->dev;
 		dm_dev->name = (const char *)(dm_dev + 1);
@@ -1323,7 +1323,7 @@ static int _lookup_dev_name(uint64_t dev, char *buf, size_t len)
 		goto out;
 
 	do {
-		names = (struct dm_names *)((char *) names + next);
+		names = (struct dm_names *)(void *) ((char *) names + next);
 		if (names->dev == dev) {
 			memccpy(buf, names->name, 0, len);
 			r = 1;
@@ -1566,7 +1566,7 @@ static struct dm_ioctl *_flatten(struct dm_task *dmt, unsigned repeat_count)
 		memcpy(b, dmt->newname, newname_len);
 
 	if (dmt->message) {
-		tmsg = (struct dm_target_msg *) b;
+		tmsg = (struct dm_target_msg *)(void *) b;
 		tmsg->sector = dmt->sector;
 		memcpy(tmsg->message, dmt->message, message_len);
 	}
@@ -1640,7 +1640,7 @@ static int _process_all_v4(struct dm_task *dmt)
 		goto out;
 
 	do {
-		names = (struct dm_names *)((char *) names + next);
+		names = (struct dm_names *)(void *) ((char *) names + next);
 		if (!dm_task_set_name(dmt, names->name)) {
 			r = 0;
 			goto out;
@@ -2420,10 +2420,10 @@ static int _dm_ioctl_unmangle_names(int type, struct dm_ioctl *dmi)
 						  mangling_mode);
 
 	if (type == DM_DEVICE_LIST &&
-	    ((names = ((struct dm_name_list *) ((char *)dmi + dmi->data_start)))) &&
+	    ((names = ((struct dm_name_list *)(void *) ((char *)dmi + dmi->data_start)))) &&
 	    names->dev) {
 		do {
-			names = (struct dm_name_list *)((char *) names + next);
+			names = (struct dm_name_list *)(void *) ((char *) names + next);
 			event_nr = _align_ptr(names->name + strlen(names->name) + 1);
 			r &= _do_dm_ioctl_unmangle_string(names->name, "name",
 							  buf, sizeof(buf), mangling_mode);

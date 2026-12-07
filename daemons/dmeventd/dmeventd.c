@@ -2520,7 +2520,7 @@ static int _client_write(struct dm_event_fifos *fifos,
 		header[1] = 0;
 		buf = (char *) header;
 	} else {
-		header = (uint32_t *) buf;
+		header = (uint32_t *)(void *) buf;
 		header[0] = htonl(cmd);
 		header[1] = htonl(data_size);
 		if (data_size)

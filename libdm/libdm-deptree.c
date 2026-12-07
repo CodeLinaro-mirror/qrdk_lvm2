@@ -2517,7 +2517,7 @@ static int _target_version(const char *target_name, uint32_t *maj,
 	} else
 		for (target = dm_task_get_versions(dmt);
 		     target != last_target;
-		     last_target = target, target = (struct dm_versions *)((char *) target + target->next))
+		     last_target = target, target = (struct dm_versions *)(void *) ((char *) target + target->next))
 			if (!strcmp(target_name, target->name)) {
 				*maj = target->version[0];
 				*min = target->version[1];

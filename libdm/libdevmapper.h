@@ -2842,9 +2842,10 @@ struct dm_list *dm_list_next(const struct dm_list *head, const struct dm_list *e
 /*
  * Given the address v of an instance of 'struct dm_list' called 'head'
  * contained in a structure of type t, return the containing structure.
+ * The 'void *' cast keeps -Wcast-align quiet: the result is aligned.
  */
 #define dm_list_struct_base(v, t, head) \
-    ((t *)((char *)(v) - offsetof(t, head)))
+    ((t *)(void *)((char *)(v) - offsetof(t, head)))
 
 /*
  * Given the address v of an instance of 'struct dm_list list' contained in

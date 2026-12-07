@@ -235,8 +235,8 @@ struct dm_vdo_stats_full *dm_vdo_stats_parse(struct dm_pool *mem,
 	if (!base)
 		return NULL;
 
-	f = (struct dm_vdo_stats_full *) base;
-	f->stats = (struct dm_vdo_stats *)(base + sizeof(*f) + fields_sz);
+	f = (struct dm_vdo_stats_full *)(void *) base;
+	f->stats = (struct dm_vdo_stats *)(void *) (base + sizeof(*f) + fields_sz);
 	f->field_count = (flags & DM_VDO_STATS_FULL) ? 0 : (MAX_STATS + 1);
 
 	e = stats_str + strlen(stats_str);

@@ -122,18 +122,18 @@ void *blkio_alloc_request_pool(const struct io_engine *proto,
 		return NULL;
 	}
 
-	*(struct io_engine *) engine = *proto;
+	*(struct io_engine *)(void *) engine = *proto;
 
 	/* Thread the requests onto the free list, in allocation order. */
 	next = NULL;
 	for (i = nr_requests; i-- > 0;) {
 		request = engine + layout->requests_offset +
 			  i * layout->request_size;
-		((struct io_pool_link *) request)->next = next;
-		next = (struct io_pool_link *) request;
+		((struct io_pool_link *)(void *) request)->next = next;
+		next = (struct io_pool_link *)(void *) request;
 	}
 
-	pool = (struct io_engine_pool *) (engine + layout->pool_offset);
+	pool = (struct io_engine_pool *)(void *) (engine + layout->pool_offset);
 	pool->creator_pid = getpid();
 	pool->free_list = next;
 

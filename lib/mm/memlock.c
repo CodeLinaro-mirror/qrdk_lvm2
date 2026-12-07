@@ -160,7 +160,7 @@ static void _touch_memory(void *mem, size_t size)
 	char *end = pos + size - sizeof(long);
 
 	while (pos < end) {
-		*(long *) pos = 1;
+		*(long *)(void *) pos = 1;
 		pos += pagesize;
 	}
 }

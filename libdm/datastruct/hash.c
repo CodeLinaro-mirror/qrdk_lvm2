@@ -40,7 +40,7 @@ struct dm_hash_table {
 			    +(uint32_t)(((const uint8_t *)(d))[0]))
 
 #if (defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__)))
-#define get16bits_aligned(d) (*((const uint16_t *) (d)))
+#define get16bits_aligned(d) (*((const uint16_t *)(void *)(d)))
 #else
 #define get16bits_aligned(d) get16bits_bytes(d)
 #endif
