@@ -301,7 +301,7 @@ static int _line_append(struct config_output *out, const char *fmt, ...)
 	return 1;
 }
 
-#define line_append(args...) do {if (!_line_append(out, args)) {return_0;}} while (0)
+#define line_append(...) do {if (!_line_append(out, __VA_ARGS__)) {return_0;}} while (0)
 
 static int _line_end(const struct dm_config_node *cn, struct config_output *out)
 {
