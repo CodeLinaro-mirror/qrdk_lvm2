@@ -30,15 +30,10 @@
 
 /* First warning when thin data or metadata is 80% full. */
 #define WARNING_THRESH	(DM_PERCENT_1 * 80)
-/* Umount thin LVs when thin data or metadata LV is >=
- * and lvextend --use-policies has failed. */
-#define UMOUNT_THRESH	(DM_PERCENT_1 * 95)
 /* Run a check every 5%. */
 #define CHECK_STEP	(DM_PERCENT_1 *  5)
 /* Do not bother checking thin data or metadata is less than 50% full. */
 #define CHECK_MINIMUM	(DM_PERCENT_1 * 50)
-
-#define UMOUNT_COMMAND "/bin/umount"
 
 #define THIN_DEBUG 0
 
@@ -189,8 +184,6 @@ void process_event(struct dm_task *dmt,
 		 * Rather update oldish status
 		 * since after 'command' processing
 		 * percentage info could have changed a lot.
-		 * If we would get above UMOUNT_THRESH
-		 * we would wait for next sigalarm.
 		 */
 		if (!(new_dmt = dm_task_create(DM_DEVICE_STATUS)))
 			goto_out;
