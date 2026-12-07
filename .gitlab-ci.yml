@@ -168,6 +168,7 @@ test-all:
       #     --with-cluster=internal
       #     --enable-lvmlockd-dlm
       - TAG: rhel9
+        RUNNER_SCRIPT_TIMEOUT: 3h
         CONFIGURE: >
           --with-default-use-devices-file=1
           --enable-app-machineid
@@ -175,12 +176,14 @@ test-all:
           --disable-readline
           --enable-lvmlockd-dlm
       - TAG: rhel10
+        RUNNER_SCRIPT_TIMEOUT: 3h
         CONFIGURE: >
           --with-default-use-devices-file=1
           --enable-app-machineid
           --enable-editline
           --disable-readline
       - TAG: f42
+        RUNNER_SCRIPT_TIMEOUT: 3h
         CONFIGURE: >
           --with-default-use-devices-file=1
           --enable-app-machineid
@@ -189,6 +192,7 @@ test-all:
           --enable-lvmlockd-dlm
       - LABEL: tsan
         TAG: test
+        RUNNER_SCRIPT_TIMEOUT: 4h
         CONFIGURE: >
           --enable-tsan
           --with-default-use-devices-file=1
@@ -198,6 +202,7 @@ test-all:
           --enable-lvmlockd-dlm
       - LABEL: asan
         TAG: test
+        RUNNER_SCRIPT_TIMEOUT: 4h
         CONFIGURE: >
           --enable-asan
           --with-default-use-devices-file=1
@@ -233,7 +238,10 @@ test-all:
     when: always
   tags:
       - ${TAG}
-  timeout: 2h
+  # NOTE: This is the overall job ceiling. The actual per-build limits are set
+  # via RUNNER_SCRIPT_TIMEOUT in the matrix (3h, or 4h for sanitizers). It must
+  # stay above the longest script timeout to leave time for artifact upload.
+  timeout: 4h30m
   script:
     - if bash ci/dry-run.sh; then echo "# ./configure && make && make check"; exit 0; fi
     # Common options go here, diffs to the above matrix
