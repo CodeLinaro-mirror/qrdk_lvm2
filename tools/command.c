@@ -225,13 +225,13 @@ static int _val_str_to_num(char *str)
 	for (i = 0; i < sizeof(key.name) - 1; i++) {
 		if (!str[i] || str[i] == '_')
 			break;
-		((char *)key.name)[i] = str[i];
+		key.name[i] = str[i];
 	}
 
 	if (i >= sizeof(key.name) - 1)
 		return 0;
 
-	((char *)key.name)[i] = '\0';
+	key.name[i] = '\0';
 
 	if ((vn = bsearch(&key_ptr, val_names_alpha, VAL_COUNT,
 			  sizeof(*val_names_alpha), _val_name_sort_compare)))
