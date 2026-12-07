@@ -1463,7 +1463,7 @@ unsigned dm_config_maybe_section(const char *str, unsigned len)
 		return 0;
 }
 
-__attribute__((nonnull(1, 2)))
+__attribute__((nonnull(1)))
 static struct dm_config_value *_clone_config_value(struct dm_pool *mem,
 						   const struct dm_config_value *v)
 {
