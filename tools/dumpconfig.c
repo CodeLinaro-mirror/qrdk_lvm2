@@ -636,6 +636,20 @@ int editconfig_cmd(struct cmd_context *cmd, int argc, char **argv)
 		}
 	}
 
+	/*
+	 * Check the resulting config against the registered settings
+	 * (known setting paths and value types) before writing it out.
+	 * This reports unknown settings, values of incorrect type and
+	 * other structural problems, including any that existed in the
+	 * config file before the edit. The config is not written if
+	 * the check fails.
+	 */
+	if (!_config_validate(cmd, cft)) {
+		log_error("Configuration invalid - edit rejected, nothing written.");
+		ret = EINVALID_CMD_LINE;
+		goto out;
+	}
+
 	if (dm_snprintf(lvm_conf_path, sizeof(lvm_conf_path), "%s/lvm.conf", cmd->system_dir) < 0)
 		goto out;
 	if (dm_snprintf(lvmlocal_conf_path, sizeof(lvmlocal_conf_path), "%s/lvmlocal.conf", cmd->system_dir) < 0)

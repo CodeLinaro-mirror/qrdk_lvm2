@@ -154,6 +154,55 @@ invalid lvmconfig --edit use_lvmlockd=1 --file bad.conf 2>err
 grep 'Invalid edit' err
 
 #
+# Test config validation of edits
+# (unknown settings and values of incorrect type are rejected,
+#  the config file is not written)
+#
+
+# Unknown setting name is rejected, file not created
+rm -f bad2.conf
+invalid lvmconfig --edit devcies/filter=1 --file bad2.conf 2>err
+grep 'unknown' err
+grep 'edit rejected' err
+not test -e bad2.conf
+
+# Wrong value type (string for an int setting) is rejected
+invalid lvmconfig --edit log/verbose=\"notanumber\" --file bad2.conf 2>err
+grep 'invalid type' err
+not test -e bad2.conf
+
+# Invalid boolean value is rejected
+invalid lvmconfig --edit global/use_lvmlockd=\"maybe\" --file bad2.conf 2>err
+grep 'expected boolean value' err
+not test -e bad2.conf
+
+# A rejected edit leaves an existing file unchanged
+rm -f keep.conf
+lvmconfig --edit log/verbose=1 --file keep.conf
+grep 'verbose=1' keep.conf
+invalid lvmconfig --edit log/verbose=\"notanumber\" --file keep.conf 2>err
+grep 'verbose=1' keep.conf
+not grep 'notanumber' keep.conf
+
+# A pre-existing invalid setting in the file also causes rejection;
+# the file is left unchanged
+cat > pre.conf <<'EOF'
+log {
+	verbose=0
+	nonexistent_setting=1
+}
+EOF
+invalid lvmconfig --edit log/verbose=1 --file pre.conf 2>err
+grep 'nonexistent_setting' err
+grep 'nonexistent_setting=1' pre.conf
+grep 'verbose=0' pre.conf
+
+# An edit applying a valid value to a known setting still succeeds
+rm -f good.conf
+lvmconfig --edit log/verbose=1 --file good.conf
+grep 'verbose=1' good.conf
+
+#
 # Test --withcomments
 #
 
