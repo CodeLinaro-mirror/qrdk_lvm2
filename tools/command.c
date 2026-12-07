@@ -90,12 +90,12 @@ static const struct cmd_name cmd_names[CMD_COUNT + 1] = {
 
 #ifdef MAN_PAGE_GENERATOR
 
-static const struct command_name command_names[] = {
+const struct command_name command_names[] = {
 #define xx(a, b, c...) { # a, b, NULL, c, a ## _COMMAND },
 #include "commands.h"
 #undef xx
 };
-static struct command commands[COMMAND_COUNT];
+struct command commands[COMMAND_COUNT];
 
 #else /* MAN_PAGE_GENERATOR */
 
@@ -104,8 +104,6 @@ const struct command_name command_names[] = {
 #include "commands.h"
 #undef xx
 };
-
-extern struct command commands[COMMAND_COUNT]; /* defined in lvmcmdline.c */
 
 const struct opt_name *get_opt_name(int opt)
 {

@@ -67,6 +67,10 @@ void unlock_devices_file(struct cmd_context *cmd);
 void devices_file_init(struct cmd_context *cmd);
 void devices_file_exit(struct cmd_context *cmd);
 
+/* Only for displaying in lvmdevices command output. */
+extern char devices_file_hostname_orig[PATH_MAX];
+extern char devices_file_product_uuid_orig[PATH_MAX];
+
 void unlink_searched_devnames(struct cmd_context *cmd);
 
 int read_sys_block(struct cmd_context *cmd, struct device *dev, const char *suffix, char *sysbuf, int sysbufsize);

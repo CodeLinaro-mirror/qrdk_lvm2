@@ -21,9 +21,6 @@
 /* coverity[unnecessary_header] needed for MuslC */
 #include <sys/file.h>
 
-extern char devices_file_hostname_orig[PATH_MAX];
-extern char devices_file_product_uuid_orig[PATH_MAX];
-
 static void _search_devs_for_pvids(struct cmd_context *cmd, struct dm_list *search_pvids, struct dm_list *found_devs)
 {
 	struct dev_iter *iter;

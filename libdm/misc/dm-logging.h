@@ -18,6 +18,7 @@
 
 #include "libdm/libdevmapper.h"
 
+extern dm_log_fn dm_log;
 extern dm_log_with_errno_fn dm_log_with_errno;
 
 #define LOG_MESG(l, f, ln, e, x...) \

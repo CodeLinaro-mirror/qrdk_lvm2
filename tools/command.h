@@ -291,6 +291,15 @@ struct lv_type {
 };
 
 
+/*
+ * Tables of command names and commands, filled in by define_commands().
+ * command_names[] and commands[] are defined in command.c and lvmcmdline.c
+ * when building lvm, and in command.c for the stand-alone man page generator.
+ */
+extern const struct command_name command_names[];
+extern struct command commands[COMMAND_COUNT];
+extern struct command_name_args command_names_args[];
+
 int define_commands(struct cmd_context *cmdtool, const char *run_name);
 unsigned command_id_to_enum(const char *str);
 const char *command_enum(unsigned cmd_enum);

@@ -51,12 +51,6 @@ extern char *optarg;
 
 
 /*
- * Table of command names
- */
-extern struct command_name command_names[];
-extern struct command_name_args command_names_args[];
-
-/*
  * Table of commands (as defined in command-lines.in)
  * Explicitly zero-initialized for clarity, though global arrays are
  * guaranteed zero-initialized by C runtime before main().

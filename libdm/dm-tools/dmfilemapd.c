@@ -60,7 +60,7 @@ struct filemap_monitor {
 static int _foreground;
 static int _verbose;
 
-const char _usage[] = "dmfilemapd <fd> <group_id> <abs_path> <mode> "
+static const char _usage[] = "dmfilemapd <fd> <group_id> <abs_path> <mode> "
 	"[<foreground>[<log_level>]]";
 
 /*
