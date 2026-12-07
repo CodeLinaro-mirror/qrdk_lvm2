@@ -55,6 +55,7 @@ static const char *_extract_lvname(struct cmd_context *cmd, const char *vgname,
 				   const char *arg)
 {
 	const char *lvname;
+	size_t vglen;
 
 	/* Is an lvname supplied directly? */
 	if (!strchr(arg, '/'))
@@ -67,11 +68,12 @@ static const char *_extract_lvname(struct cmd_context *cmd, const char *vgname,
 		log_error("--name takes a logical volume name.");
 		return NULL;
 	}
-	if (strncmp(vgname, lvname, strlen(vgname)) ||
-	    (lvname += strlen(vgname), *lvname != '/')) {
+	vglen = strlen(vgname);
+	if (strncmp(vgname, lvname, vglen) || lvname[vglen] != '/') {
 		log_error("Named LV and old PV must be in the same VG.");
 		return NULL;
 	}
+	lvname += vglen;
 	while (*lvname == '/')
 		lvname++;
 	if (!*lvname) {
