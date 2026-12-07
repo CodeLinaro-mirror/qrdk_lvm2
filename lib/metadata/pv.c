@@ -201,7 +201,7 @@ uint32_t pv_mda_used_count(const struct physical_volume *pv)
 
 /**
  * is_orphan - Determine whether a pv is an orphan based on its vg_name
- * @pv: handle to the physical volume
+ * @param pv handle to the physical volume
  */
 int is_orphan(const struct physical_volume *pv)
 {
@@ -210,7 +210,7 @@ int is_orphan(const struct physical_volume *pv)
 
 /**
  * is_pv - Determine whether a pv is a real pv or dummy one
- * @pv: handle to device
+ * @param pv handle to device
  */
 int is_pv(const struct physical_volume *pv)
 {
