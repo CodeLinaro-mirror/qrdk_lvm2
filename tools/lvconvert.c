@@ -3154,12 +3154,13 @@ static int _lvconvert_to_pool(struct cmd_context *cmd,
 	uint32_t meta_extents;
 	uint32_t chunk_size;
 	unsigned chunk_size_calc_policy;
-	cache_metadata_format_t cache_metadata_format;
-	cache_mode_t cache_mode;
-	const char *policy_name;
+	cache_metadata_format_t cache_metadata_format =
+		CACHE_METADATA_FORMAT_UNSELECTED;
+	cache_mode_t cache_mode = CACHE_MODE_UNSELECTED;
+	const char *policy_name = NULL;
 	struct dm_config_tree *policy_settings = NULL;
 	int pool_metadata_spare;
-	thin_crop_metadata_t crop_metadata;
+	thin_crop_metadata_t crop_metadata = THIN_CROP_METADATA_UNSELECTED;
 	thin_discards_t discards;
 	thin_zero_t zero_new_blocks;
 	int error_when_full;
@@ -5934,7 +5935,7 @@ static int _lvconvert_detach_writecache_when_clean(struct cmd_context *cmd,
 	struct convert_poll_id_list *idl;
 	struct poll_operation_id *id = NULL;
 	struct volume_group *vg;
-	struct logical_volume *lv;
+	struct logical_volume *lv = NULL;
 	struct logical_volume *lv_fast;
 	struct lockd_state lks;
 	uint32_t error_flags;

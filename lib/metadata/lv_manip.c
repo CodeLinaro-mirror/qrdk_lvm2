@@ -2391,7 +2391,7 @@ static int _match_pv_tags(const struct dm_config_node *cling_tag_list_cn,
 {
 	const struct dm_config_value *cv;
 	const char *str;
-	const char *tag_matched;
+	const char *tag_matched = NULL;
 	struct dm_list *tags_to_match = mem ? NULL : pv_tags ? : ((pv2) ? &pv2->tags : NULL);
 	struct dm_str_list *sl;
 	unsigned first_tag = 1;

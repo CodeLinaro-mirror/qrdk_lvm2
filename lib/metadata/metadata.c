@@ -4547,7 +4547,7 @@ bool scan_text_mismatch(struct cmd_context *cmd, const char *vgname, const char 
 {
 	DM_LIST_INIT(mda_list);
 	struct mda_list *mdal, *safe;
-	struct metadata_area *mda;
+	struct metadata_area *mda = NULL;
 	struct mda_context *mdac;
 	struct device_area *area;
 	struct mda_header *mdah;

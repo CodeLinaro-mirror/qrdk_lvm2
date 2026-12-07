@@ -682,7 +682,7 @@ static int _read_lvnames(struct cmd_context *cmd,
 	struct logical_volume *lv;
 	const char *str;
 	const struct dm_config_value *cv;
-	const char *hostname;
+	const char *hostname = NULL;
 	uint64_t timestamp = 0, lvstatus;
 
 	if (!validate_name(lvn->key)) {

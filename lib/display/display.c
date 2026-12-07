@@ -422,7 +422,7 @@ int lvdisplay_full(struct cmd_context *cmd,
 	struct lv_segment *snap_seg = NULL, *mirror_seg = NULL;
 	struct lv_segment *seg = NULL;
 	int lvm1compat;
-	dm_percent_t snap_percent;
+	dm_percent_t snap_percent = 0;
 	int thin_pool_active = 0;
 	dm_percent_t thin_data_percent = 0, thin_metadata_percent = 0;
 	int thin_active = 0;

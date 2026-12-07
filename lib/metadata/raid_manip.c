@@ -900,7 +900,7 @@ static int _lv_update_reload_fns_reset_eliminate_lvs(struct logical_volume *lv, 
 	int flags_reset = 0, r = 0;
 	va_list ap;
 	fn_on_lv_t fn_pre_on_lv = NULL, fn_post_on_lv;
-	void *fn_pre_data, *fn_post_data = NULL;
+	void *fn_pre_data = NULL, *fn_post_data = NULL;
 	struct dm_list *removal_lvs;
 	const struct logical_volume *lock_lv = lv_lock_holder(lv);
 

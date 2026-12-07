@@ -4931,7 +4931,7 @@ static int _output_field_json_fmt(struct dm_report *rh, struct dm_report_field *
 {
 	const char *repstr;
 	size_t list_size, i, str_len;
-	struct pos_len *pos_len;
+	struct pos_len *pos_len = NULL;
 
 	if (!dm_pool_grow_object(rh->mem, JSON_QUOTE, 1) ||
 	    !dm_pool_grow_object(rh->mem, _get_field_id(rh, field),  0) ||
