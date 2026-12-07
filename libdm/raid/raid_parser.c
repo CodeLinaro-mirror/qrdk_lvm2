@@ -49,7 +49,7 @@ struct dm_raid_superblock {
 
 	__le32 dummy3;
 	/* Always set rest up to logical block size to 0 when writing ... */
-} __packed;
+} __attribute__((packed));
 /* END: Copied from ... */
 
 /* Superblock I/O buffer size to be able to Cope with 4K native devices... */
