@@ -402,6 +402,18 @@ struct str_list_sort_value {
 	struct pos_len *items;
 };
 
+/*
+ * Offset of the array of struct pos_len stored after the string part of
+ * field->report_string.  Round it up so the array is aligned; the bytes
+ * between the string's terminating NUL and the array are never read.
+ */
+static size_t _pos_len_offset(size_t str_len)
+{
+	size_t align = __alignof__(struct pos_len);
+
+	return (str_len + 1 + (align - 1)) & ~(align - 1);
+}
+
 static int _str_sort_cmp(const void *a, const void *b)
 {
 	return strcmp(((const struct str_pos_len *) a)->str, ((const struct str_pos_len *) b)->str);
@@ -433,7 +445,8 @@ static int _report_field_string_list(struct dm_report *rh,
 	 *
 	 *    - extra info beyond the end of the string representing
 	 *      position and length of each list item within the
-	 *      field->report_string (array of 'struct pos_len')
+	 *      field->report_string (array of 'struct pos_len', aligned
+	 *      after the string's terminating NUL)
 	 *
 	 * We can use the extra info to unambiguously identify list items,
 	 * the delimiter is not enough here as it's not assured it won't appear
@@ -464,6 +477,11 @@ static int _report_field_string_list(struct dm_report *rh,
 	 * a pair denoting '[list_size,strlen(field->report_string)]'. The
 	 * rest of items denote start and length of each item in the list.
          *
+	 *
+	 * The drawings below leave out the alignment padding: the array of
+	 * 'struct pos_len' starts at _pos_len_offset() of the string length,
+	 * so up to __alignof__(struct pos_len) - 1 bytes may follow the
+	 * terminating '\0' in the drawing.
 	 *
 	 * For example, if we have a list with "abc", "xy", "defgh"
 	 * as input and delimiter is ",", we end up with either:
@@ -532,13 +550,15 @@ static int _report_field_string_list(struct dm_report *rh,
 			goto out;
 
 		repstr_str_len = strlen(sl->str);
-		repstr_size = repstr_str_len + 1 + (2 * sizeof(struct pos_len));
+		repstr_size = _pos_len_offset(repstr_str_len) +
+			      (2 * sizeof(struct pos_len));
 
 		if (!(repstr = dm_pool_alloc(rh->mem, repstr_size))) {
 			log_error("%s failed to allocate report string structure", _error_msg_prefix);
 			goto out;
 		}
-		repstr_extra = (struct pos_len *) (repstr + repstr_str_len + 1);
+		repstr_extra = (struct pos_len *)(void *)
+			       (repstr + _pos_len_offset(repstr_str_len));
 
 		memcpy(repstr, sl->str, repstr_str_len + 1);
 		memcpy(repstr_extra, &((struct pos_len) {.pos = 1, .len = repstr_str_len}), sizeof(struct pos_len));
@@ -578,7 +598,8 @@ static int _report_field_string_list(struct dm_report *rh,
 	 */
 	repstr_size += ((list_size - 1) * delimiter_len);
 	repstr_str_len = repstr_size;
-	repstr_size += 1 + ((list_size + 1) * sizeof(struct pos_len));
+	repstr_size = _pos_len_offset(repstr_str_len) +
+		      ((list_size + 1) * sizeof(struct pos_len));
 
 	if (sort_repstr)
 		qsort(arr, list_size, sizeof(struct str_pos_len), _str_sort_cmp);
@@ -587,7 +608,8 @@ static int _report_field_string_list(struct dm_report *rh,
 		log_error("%s failed to allocate report string structure", _error_msg_prefix);
 		goto out;
 	}
-	repstr_extra = (struct pos_len *) (repstr + repstr_str_len + 1);
+	repstr_extra = (struct pos_len *)(void *)
+		       (repstr + _pos_len_offset(repstr_str_len));
 
 	memcpy(repstr_extra, &(struct pos_len) {.pos = list_size, .len = repstr_str_len}, sizeof(struct pos_len));
 	for (i = 0, pos = 0; i < list_size; i++) {
@@ -4908,7 +4930,7 @@ static int _safe_repstr_output(struct dm_report *rh, const char *repstr, size_t 
 static int _output_field_json_fmt(struct dm_report *rh, struct dm_report_field *field)
 {
 	const char *repstr;
-	size_t list_size, i;
+	size_t list_size, i, str_len;
 	struct pos_len *pos_len;
 
 	if (!dm_pool_grow_object(rh->mem, JSON_QUOTE, 1) ||
@@ -4948,8 +4970,9 @@ static int _output_field_json_fmt(struct dm_report *rh, struct dm_report_field *
 		}
 
 		if (*field->report_string != 0) {
-			pos_len = (struct pos_len *) (field->report_string +
-				  ((struct str_list_sort_value *) field->sort_value)->items[0].len + 1);
+			str_len = ((struct str_list_sort_value *) field->sort_value)->items[0].len;
+			pos_len = (struct pos_len *)(void *)
+				  (field->report_string + _pos_len_offset(str_len));
 			list_size = pos_len->pos;
 		} else
 			list_size = 0;
