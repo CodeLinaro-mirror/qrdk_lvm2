@@ -58,6 +58,17 @@ static const uint32_t _crctab[] = {
 	0xb3667a2e, 0xc4614ab8, 0x5d681b02, 0x2a6f2b94, 0xb40bbe37, 0xc30c8ea1, 0x5a05df1b, 0x2d02ef8d,
 };
 
+/* Process single bytes; used for the tail and for unaligned buffers. */
+static uint32_t _crc_bytes(uint32_t crc, const uint8_t *buf, size_t size)
+{
+	while (size--) {
+		crc = crc ^ *buf++;
+		crc = _crctab[crc & 0xff] ^ (crc >> 8);
+	}
+
+	return crc;
+}
+
 #ifdef __x86_64__
 /*
  * Note that the CRC-32 checksum is merely used for error detection in
@@ -104,11 +115,16 @@ uint32_t calc_crc(uint32_t initial, const uint8_t *buf, size_t size)
 static uint32_t _calc_crc_new(uint32_t initial, const uint8_t *buf, size_t size)
 #endif
 {
-	const uint32_t *ptr = (const uint32_t *) buf;
+	const uint32_t *ptr;
 	uint32_t a, b, c, d;
 	uint32_t crc = initial;
 
 	_initialise_crc32();
+
+	if ((uintptr_t) buf & 3)
+		return _crc_bytes(crc, buf, size);
+
+	ptr = (const uint32_t *)(void *) buf;
 
 	for (;size >= 16; size -= 16) {
 		a = htole32(*ptr++) ^ crc;
@@ -134,12 +150,7 @@ static uint32_t _calc_crc_new(uint32_t initial, const uint8_t *buf, size_t size)
 		      _crc32_lookup[15][ a        & 0xff];
 	}
 
-	buf = (const uint8_t *) ptr;
-
-	while (size--)
-		crc = _crc32_lookup[0][((unsigned char) crc ^ *(buf++))] ^ (crc >> 8);
-
-	return crc;
+	return _crc_bytes(crc, (const uint8_t *) ptr, size);
 }
 
 #else  // __x86_64__
@@ -151,9 +162,15 @@ uint32_t calc_crc(uint32_t initial, const uint8_t *buf, size_t size)
 static uint32_t _calc_crc_new(uint32_t initial, const uint8_t *buf, size_t size)
 #endif
 {
-	const uint32_t *start = (const uint32_t *) buf;
-	const uint32_t *end = (const uint32_t *) (buf + (size & ~(size_t)3));
+	const uint32_t *start;
+	const uint32_t *end;
 	uint32_t crc = initial;
+
+	if ((uintptr_t) buf & 3)
+		return _crc_bytes(crc, buf, size);
+
+	start = (const uint32_t *)(void *) buf;
+	end = (const uint32_t *)(void *) (buf + (size & ~(size_t)3));
 
 	/* Process 4 bytes per iteration */
 	while (start < end) {
@@ -165,14 +182,7 @@ static uint32_t _calc_crc_new(uint32_t initial, const uint8_t *buf, size_t size)
 	}
 
 	/* Process any bytes left over */
-	buf = (const uint8_t *) start;
-	size = size & 0x3;
-	while (size--) {
-		crc = crc ^ *buf++;
-		crc = _crctab[crc & 0xff] ^ (crc >> 8);
-	}
-
-	return crc;
+	return _crc_bytes(crc, (const uint8_t *) start, size & 0x3);
 }
 
 #endif // __x86_64__
