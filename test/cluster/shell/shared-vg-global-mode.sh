@@ -9,6 +9,9 @@
 #   mode 1, the first one holds the LOCKD_GLOBAL_LOCK_1 tag
 # - with the default persistent_reservations=auto, new VGs bootstrap
 #   global mode 2, the first one holds the LOCKD_GLOBAL_LOCK_2 tag
+# - with no shared VGs, global_mode_auto cannot determine a mode, an
+#   explicit lvmlockd_global=global_mode_2 protects dev args with PR,
+#   and global_mode_1 fails (no VG holds the global lock)
 # - an explicit lvmlockd_global=global_mode_2 conflicts with VGs using
 #   global mode 1 on disk, and persistent_reservations=none conflicts
 #   with VGs using global mode 2 on disk
@@ -30,6 +33,57 @@ if [ "$CLUSTER_NUM_NODES" -lt 2 ]; then
     exit 0
 fi
 
+echo "== Test 0: global mode from config with no shared VGs =="
+
+# With no shared VGs, the global mode cannot be taken from disk.  The
+# default global_mode_auto cannot determine a mode (the mode is chosen
+# when the first shared VG is created), so pvcreate fails.  An explicit
+# lvmlockd_global=global_mode_2 protects the devs with PR, which requires
+# no shared VG.  global_mode_1 requires a shared VG to hold the GL.
+
+node1 "not pvcreate -y $dev1 2>&1" > out
+grep -q "no lvm config or shared VGs exist to determine the global mode" out
+
+# node1's global PR key is derived from its host_id
+HOSTID=$(node1 "lvmconfig --mergedconfig local/host_id" | sed 's/^host_id=//')
+if [ -z "$HOSTID" ]; then
+    echo "ERROR: no host_id configured on node1"
+    exit 1
+fi
+GLOBAL_KEY=$(printf '0x100000000000%04x' "$HOSTID")
+
+node1 "printf 'global {\n\tlvmlockd_global = [\"global_mode_2\"]\n}\n' >> /etc/lvm/lvm.conf"
+node1 "lvmconfig --mergedconfig global/lvmlockd_global | grep -q global_mode_2"
+
+# pvcreate/pvremove take and release the global PR
+node1 "pvcreate -y $dev1 2>&1" > out
+grep -q "started.*with key $GLOBAL_KEY" out
+node1 pvs $dev1
+node1 "lvmpersist read-keys --device $dev1 | grep -q 'keys: none'"
+
+node1 "pvremove -y $dev1 2>&1" > out
+grep -q "stopped.*with key $GLOBAL_KEY" out
+node1 not pvs $dev1
+
+# a dev that does not support PR cannot fall back to the GL with no
+# shared VG to hold it (clean up any loop left from a failed run)
+node1 "losetup -j /tmp/gm0-nonpr.img -O NAME | xargs -r losetup -d; rm -f /tmp/gm0-nonpr.img"
+node1 "truncate -s 128m /tmp/gm0-nonpr.img"
+LOOP=$(node1 "losetup -f --show /tmp/gm0-nonpr.img" | tail -1)
+node1 udevadm settle
+
+node1 "not pvcreate -y --config 'devices { use_devicesfile = 0 }' $LOOP 2>&1" > out
+grep -q "do not support persistent reservations and no shared VG exists" out
+
+node1 "losetup -d $LOOP"
+node1 "rm -f /tmp/gm0-nonpr.img"
+
+# global_mode_1 requires a shared VG holding the GL
+node1 "sed -i -e 's/global_mode_2/global_mode_1/' /etc/lvm/lvm.conf"
+node1 "not pvcreate -y $dev1 2>&1" > out
+grep -q "global mode 1 requires a shared VG" out
+
+node1 "sed -i -e '/lvmlockd_global = /d' /etc/lvm/lvm.conf"
 # has_tag <vg> <tag>: the lvmlock LV of the VG has the tag
 has_tag() {
     noden 1 "lvs -a --noheadings -o lv_tags $1/lvmlock" > out
@@ -134,10 +188,10 @@ node1 not vgchange --locksettings foo=1 testvg
 
 # invalid lvmlockd_global values are rejected at command start
 node1 "not vgs --config 'global { lvmlockd_global = \"bogus\" }' 2>&1" > out
-grep -q "Invalid global/lvmlockd_global value: bogus" out
+grep -q "Unknown global/lvmlockd_global value: bogus" out
 
 node1 "not vgs --config 'global { lvmlockd_global = [\"global_mode_1\", \"global_mode_2\"] }' 2>&1" > out
-grep -q "conflicts with an earlier global mode setting" out
+grep -q "Invalid global/lvmlockd_global value: .global_mode_2. conflicts with an earlier setting" out
 
 noden 1 "vgchange --locksettings global_mode=2 testvg 2>&1" > out
 cat out

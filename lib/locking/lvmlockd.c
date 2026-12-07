@@ -441,9 +441,18 @@ bad:
  * older lvm and is GM1.)  A command that needs the GM gets it from its own
  * label scan (lockd_get_scan_global_mode).  If the scan finds both GM1 and
  * GM2 VGs (GMX, mixed), global protection is not used until the mix is
- * resolved.  When the scan finds no shared VGs, the GM must be bootstrapped
- * by vgcreate --shared (lockd_get_bootstrap_global_mode), and until then any
- * other command needing global protection fails.
+ * resolved.  When the scan finds no shared VGs, the GM will be bootstrapped
+ * by vgcreate --shared (lockd_get_bootstrap_global_mode).  Before the
+ * first shared VG is bootstrapped, functionality may be limited, depending
+ * on the lvmlockd_global setting:
+ * - global_mode_auto: commands requiring global protection will fail until
+ *   the first shared VG is created, which establishes the GM.
+ * - global_mode_1: commands requiring the global lock will fail until the
+ *   first shared VG is created, which establishes the GM.
+ * - global_mode_2: commands requiring global protection will succeed using
+ *   PR if the devices support it.  If devices do not support it, then
+ *   commands requiring global protection will fail until the first VG is
+ *   created which can provide a global lock.
  *
  * lvmlockd does not store the GM persistently.  Each global lock request
  * includes the GM and the name of the VG holding the global lock (found from
@@ -2586,6 +2595,7 @@ int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 	const char *global_type = NULL;
 	char gl_vgname[NAME_LEN + 1] = { 0 };
 	int used_pr = 0;
+	int scan_mode;
 	int global_mode;
 	int config_mode;
 
@@ -2599,24 +2609,38 @@ int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 	 * about shared VGs visible on the system, which includes info
 	 * about their lock type, global mode tag, global lock tag.
 	 */
-	if (!lockd_get_scan_global_mode(&global_mode, &global_type))
+	if (!lockd_get_scan_global_mode(&scan_mode, &global_type))
 		return 0;
+
+	global_mode = scan_mode;
 
 	if (cmd->global_devs.mode) {
 		/* vgcreate already selected the mode (from the scan, or to bootstrap.) */
 		global_mode = cmd->global_devs.mode;
 	} else {
-		if (global_mode == LOCKD_GLOBAL_MODE_0) {
-			log_error("Cannot protect devices: no lvm config or shared VGs exist to determine the global mode.");
-			return 0;
-		}
-
 		config_mode = _lockd_config_global_mode(cmd);
 		if (config_mode < 0)
 			return 0;
-		if (config_mode && config_mode != global_mode) {
+
+		if (scan_mode == LOCKD_GLOBAL_MODE_0) {
+			/*
+			 * No shared VGs exist to establish the global mode
+			 * on disk, so the mode must come from lvm config.
+			 */
+			if (!config_mode) {
+				log_error("Cannot protect devices: no lvm config or shared VGs exist to determine the global mode.");
+				return 0;
+			}
+			if (config_mode == LOCKD_GLOBAL_MODE_1) {
+				/* GM1 uses the GL, which requires a shared VG. */
+				log_error("Cannot protect devices: global mode 1 requires a shared VG holding the global lock.");
+				return 0;
+			}
+			/* GM2 uses PR on the devs, which requires no shared VG. */
+			global_mode = config_mode;
+		} else if (config_mode && config_mode != scan_mode) {
 			log_error("Configured global mode %d conflicts with disk global mode %d.",
-				  config_mode, global_mode);
+				  config_mode, scan_mode);
 			return 0;
 		}
 	}
@@ -2647,6 +2671,11 @@ int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 		}
 		if (bootstrap)
 			return 1;
+		if (scan_mode == LOCKD_GLOBAL_MODE_0) {
+			/* The GL2 fallback requires a shared VG holding the GL. */
+			log_error("Cannot protect devices: the devices do not support persistent reservations and no shared VG exists to hold the global lock.");
+			return 0;
+		}
 		if (!_lockd_get_global_lock_vgname(global_mode, global_type, gl_vgname, sizeof(gl_vgname)))
 			return 0;
 		if (!_lockd_global(cmd, "ex", global_mode, gl_vgname))
