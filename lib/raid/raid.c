@@ -489,7 +489,7 @@ static int _raid_transient_status(struct dm_pool *mem,
 
 	/* Update PARTIAL_LV flags across the VG */
 	if (failed)
-		vg_mark_partial_lvs(lv->vg, 0);
+		vg_mark_partial_lvs(seg->lv->vg, 0);
 
 	r = 1;
 out:
