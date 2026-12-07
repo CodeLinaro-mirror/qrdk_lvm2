@@ -1178,7 +1178,7 @@ static int _is_profile_metadataprofile(const char *name)
  * and allocatable, it's not clear which.
  */
 
-static int _opt_standard_to_synonym(const char *cmd_name, int opt)
+static uint16_t _opt_standard_to_synonym(const char *cmd_name, int opt)
 {
 	switch (opt) {
 	case mirrorlog_ARG:
@@ -1273,9 +1273,9 @@ static void _add_getopt_arg(int opt_enum, char **optstrp, struct option **longop
 static void _set_valid_args_for_command_name(int ci)
 {
 	int all_args[ARG_COUNT] = { 0 };
-	int num_args = 0;
-	int opt_enum; /* foo_ARG from args.h */
-	int opt_syn;
+	uint16_t num_args = 0;
+	uint16_t opt_enum; /* foo_ARG from args.h */
+	uint16_t opt_syn;
 	int i, ro, oo, io;
 
 	for (i = 0; i < COMMAND_COUNT; i++) {
@@ -1357,7 +1357,7 @@ static void _unregister_commands(void)
 int lvm_register_commands(struct cmd_context *cmd, const struct command_name *run_cn)
 {
 	const char *cmd_name = run_cn ? run_cn->name : NULL;
-	int i;
+	uint16_t i;
 
 	/* already initialized */
 	if (_cmdline.commands)
@@ -1412,7 +1412,7 @@ struct command *get_command(int cmd_enum)
 
 static int _opt_synonym_is_set(struct cmd_context *cmd, int opt_std)
 {
-	int opt_syn = _opt_standard_to_synonym(cmd->name, opt_std);
+	uint16_t opt_syn = _opt_standard_to_synonym(cmd->name, opt_std);
 
 	return opt_syn && arg_is_set(cmd, opt_syn);
 }

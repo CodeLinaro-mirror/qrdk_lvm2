@@ -1896,7 +1896,7 @@ static char _yes_no_prompt(const char *prompt, ...)
 	if (c != '\n')
 		putchar('\n');
 
-	return ret;
+	return (char) ret;
 }
 
 static int _udevcomplete_all(CMD_ARGS)
@@ -2915,7 +2915,7 @@ static void _out_char(const unsigned c)
 			putchar('.');
 			putchar('.');
 		} else {
-			_last_char = c;
+			_last_char = (char) c;
 			_cur_x--;
 		}
 	}

@@ -244,7 +244,7 @@ size_t dm_escaped_len(const char *str)
  * Optionally also quote quote_char.
  */
 static void _quote_characters(char **out, const char *src,
-			      const int orig_char, const int quote_char,
+			      const char orig_char, const char quote_char,
 			      int quote_quote_char)
 {
 	while (*src) {

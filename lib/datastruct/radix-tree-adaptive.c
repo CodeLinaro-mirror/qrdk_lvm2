@@ -366,7 +366,7 @@ static bool _insert_node16(struct radix_tree *rt, struct value *v, const uint8_t
 		memset(n48->keys, 48, sizeof(n48->keys));
 
 		for (i = 0; i < 16; i++) {
-			n48->keys[n16->keys[i]] = i;
+			n48->keys[n16->keys[i]] = (uint8_t) i;
 			n48->values[i] = n16->values[i];
 		}
 
@@ -417,7 +417,7 @@ static bool _insert_node48(struct radix_tree *rt, struct value *v, const uint8_t
 		if (!_insert(rt, n48->values + n48->nr_entries, kb + 1, ke, rv))
 			return false;
 
-		n48->keys[*kb] = n48->nr_entries;
+		n48->keys[*kb] = (uint8_t) n48->nr_entries;
 		n48->nr_entries++;
 	}
 
@@ -594,7 +594,7 @@ static bool _degrade_to_n16(struct node48 *n48, struct value *result)
 	n16->nr_entries = n48->nr_entries;
 	for (i = 0; i < 256; i++) {
 		if (n48->keys[i] < 48) {
-			n16->keys[count] = i;
+			n16->keys[count] = (uint8_t) i;
 			n16->values[count] = n48->values[n48->keys[i]];
 			count++;
 		}
@@ -622,7 +622,7 @@ static bool _degrade_to_n48(struct node256 *n256, struct value *result)
 			n48->keys[i] = 48;
 
 		else {
-			n48->keys[i] = count;
+			n48->keys[i] = (uint8_t) count;
 			n48->values[count] = n256->values[i];
 			count++;
 		}

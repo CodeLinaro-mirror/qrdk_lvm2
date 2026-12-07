@@ -1454,7 +1454,7 @@ static char *_toupperstr(char *str)
 	char *u = str;
 
 	do
-		*u = toupper((unsigned char) *u);
+		*u = (char) toupper((unsigned char) *u);
 	while (*u++);
 
 	return str;

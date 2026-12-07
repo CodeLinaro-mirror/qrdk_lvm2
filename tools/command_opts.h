@@ -32,9 +32,9 @@ static inline void _command_opt_set(uint64_t *row, int opt)
 	row[opt / ARG_WORD_BITS] |= 1ULL << (opt % ARG_WORD_BITS);
 }
 
-static inline int _command_opt_is_set(const uint64_t *row, int opt)
+static inline uint8_t _command_opt_is_set(const uint64_t *row, int opt)
 {
-	return (row[opt / ARG_WORD_BITS] >> (opt % ARG_WORD_BITS)) & 1;
+	return (uint8_t) ((row[opt / ARG_WORD_BITS] >> (opt % ARG_WORD_BITS)) & 1);
 }
 
 /*

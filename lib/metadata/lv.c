@@ -1482,7 +1482,7 @@ char *lv_attr_dup_with_info_and_seg_status(struct dm_pool *mem, const struct lv_
 	repstr[2] = alloc_policy_char(lv->alloc);
 
 	if (lv_is_locked(lv))
-		repstr[2] = toupper(repstr[2]);
+		repstr[2] = (char) toupper((unsigned char) repstr[2]);
 
 	repstr[3] = (lv->status & FIXED_MINOR) ? 'm' : '-';
 

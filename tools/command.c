@@ -244,7 +244,7 @@ static int _val_str_to_num(char *str)
 
 #define MAX_LONG_OPT_NAME_LEN 32
 
-static int _opt_str_to_num(struct command *cmd, const char *str)
+static uint16_t _opt_str_to_num(struct command *cmd, const char *str)
 {
 	char buf[MAX_LONG_OPT_NAME_LEN];
 	const char *long_name = str;
@@ -310,7 +310,7 @@ err:
 
 /* "foo" string to foo_CMD int */
 
-unsigned command_id_to_enum(const char *str)
+uint16_t command_id_to_enum(const char *str)
 {
 	const char *name;
 
@@ -407,7 +407,7 @@ static uint64_t _lv_to_bits(struct command *cmd, char *name)
 	return lvt_bits;
 }
 
-static unsigned _find_lvm_command_enum(const char *name)
+static uint16_t _find_lvm_command_enum(const char *name)
 {
 #ifdef MAN_PAGE_GENERATOR
 	/* Validate cmd_names & command_names arrays are properly sorted.
@@ -469,7 +469,7 @@ static unsigned _find_lvm_command_enum(const char *name)
 	if ((name = bsearch(name, &command_names[0].name[0], LVM_COMMAND_COUNT,
 			    sizeof(command_names[0]),
 			    (int (*)(const void*, const void*))strcmp)))
-		return (name - &command_names[0].name[0]) / sizeof(command_names[0]);
+		return (uint16_t) ((name - &command_names[0].name[0]) / sizeof(command_names[0]));
 
 	return LVM_COMMAND_COUNT;
 }
@@ -718,7 +718,7 @@ static void _set_opt_def(struct cmd_context *cmdtool, struct command *cmd, char 
 		def->val_bits |= val_enum_to_bit(val_enum);
 
 		if (val_enum == constnum_VAL)
-			def->num = (uint64_t)atoi(name);
+			def->num = (uint16_t)atoi(name);
 
 		if (val_enum == conststr_VAL) {
 			def->str = dm_pool_strdup(cmdtool->libmem, name);
@@ -885,7 +885,7 @@ static void _add_opt_arg(struct command *cmd, char *str,
 			int *takes_arg, int *already, int required)
 {
 	char *comma;
-	int opt;
+	uint16_t opt;
 	int i;
 
 	/* opt_arg.opt set here */
@@ -1179,7 +1179,7 @@ static void _add_required_line(struct cmd_context *cmdtool, struct command *cmd,
 	int i;
 	int takes_arg = 0;
 	int prev_was_opt = 0, prev_was_pos = 0;
-	int orig_ro_count;
+	uint16_t orig_ro_count;
 
 	/* argv[0] is command name */
 
@@ -1439,14 +1439,14 @@ int define_commands(struct cmd_context *cmdtool, const char *run_name)
 	const char *name;
 	size_t line_orig_len;
 	int line_argc;
-	int cmd_count = 0;
+	uint16_t cmd_count = 0;
 	int prev_was_oo_def = 0;
 	int prev_was_oo = 0;
 	int prev_was_op = 0;
 	int copy_pos = 0;
 	int skip = 0;
 	int i;
-	int lvm_command_enum;
+	uint16_t lvm_command_enum;
 
 	/*
 	 * Re-zero on plugin re-init (dmeventd lvm2_exit + lvm2_init cycle).

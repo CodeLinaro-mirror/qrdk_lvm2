@@ -68,7 +68,7 @@ static void _build_label(const char *prefix,
 			if (islower(prev)) {
 				if (j < dst_len - 2)
 					dst[j++] = ' ';
-				dst[j++] = islower(next) ? tolower(c) : c;
+				dst[j++] = (char) (islower(next) ? tolower(c) : c);
 			} else if (isupper(prev) && islower(next)) {
 				unsigned char next2 =
 					(kb + 2 < ke) ? *(kb + 2) : 0;
@@ -77,7 +77,7 @@ static void _build_label(const char *prefix,
 				} else {
 					if (j < dst_len - 2)
 						dst[j++] = ' ';
-					dst[j++] = tolower(c);
+					dst[j++] = (char) tolower(c);
 				}
 			} else {
 				dst[j++] = c;

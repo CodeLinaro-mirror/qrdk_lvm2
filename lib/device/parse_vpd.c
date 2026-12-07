@@ -151,7 +151,7 @@ static uint8_t _vpd_descriptor_id_size(const unsigned char *d,
 	uint8_t id_size = d[3];
 
 	if (d + 4 + id_size > vpd_end)
-		id_size = vpd_end - d - 4;
+		id_size = (uint8_t) (vpd_end - d - 4);
 	return id_size;
 }
 
@@ -261,7 +261,7 @@ int parse_vpd_ids(const unsigned char *vpd_data, int vpd_datalen, struct dm_list
 			if ((type == 2) || (type == 3)) {
 				unsigned i;
 				for (i = 0; i < strlen(id); i++)
-					id[i] = tolower((unsigned char) id[i]);
+					id[i] = (char) tolower((unsigned char) id[i]);
 			}
 			dev_add_scsi_wwid(id, type, ids);
 			break;
