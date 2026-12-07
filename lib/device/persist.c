@@ -1647,9 +1647,11 @@ int persist_key_update(struct cmd_context *cmd, struct volume_group *vg, uint32_
 }
 
 /*
- * Run lvmpersist <sub_cmd> with --ourkey <key> when key is set, the fixed
- * options in the NULL-terminated opts, --ptpl when ptpl is set, and
+ * Run lvmpersist <sub_cmd> --quiet with --ourkey <key> when key is set, the
+ * fixed options in the NULL-terminated opts, --ptpl when ptpl is set, and
  * --device <name> for each dev.
+ * --quiet suppresses lvmpersist result messages (started/stopped/etc) from
+ * appearing in LVM command output; the results are still logged to syslog.
  * Returns the exec_cmd result; *status is the lvmpersist exit status.
  */
 static int _run_lvmpersist(struct cmd_context *cmd, const char *sub_cmd,
@@ -1673,12 +1675,13 @@ static int _run_lvmpersist(struct cmd_context *cmd, const char *sub_cmd,
 		dev_count++;
 	}
 
-	/* prog sub_cmd [--ourkey key] opts [--ptpl] --device pairs NULL */
-	if (!(argv = dm_pool_alloc(cmd->mem, (3 + (key ? 2 : 0) + num_opts + (ptpl ? 1 : 0) + dev_count * 2) * sizeof(char *))))
+	/* prog sub_cmd --quiet [--ourkey key] opts [--ptpl] --device pairs NULL */
+	if (!(argv = dm_pool_alloc(cmd->mem, (4 + (key ? 2 : 0) + num_opts + (ptpl ? 1 : 0) + dev_count * 2) * sizeof(char *))))
 		return_0;
 
 	argv[args++] = LVMPERSIST_PATH;
 	argv[args++] = sub_cmd;
+	argv[args++] = "--quiet";
 
 	if (key) {
 		argv[args++] = "--ourkey";

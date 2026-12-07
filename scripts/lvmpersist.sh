@@ -62,6 +62,9 @@ usage() {
 	                           before reserving.  On conflict, unregister
 	                           our key and exit 2.
 	      --ptpl               Enable persist through power loss when starting.
+	      --quiet              Do not print the result of start, stop, remove
+	                           and clear to stderr (the result is still
+	                           logged to syslog.)
 	      --debug              Enable shell debugging.
 
 	  DEST:
@@ -115,6 +118,18 @@ logmsg() {
 	[[ "$DO_START" -eq 1 || "$DO_STOP" -eq 1 || "$DO_REMOVE" -eq 1 ||
 	   "$DO_CLEAR" -eq 1 ]] && \
 		logger "${SCRIPTNAME}: $1" >/dev/null 2>&1 || true
+}
+
+# logresult: the result of a successful start/stop/remove/clear.
+# Not printed to stderr when --quiet is set (LVM commands use --quiet
+# so that lvmpersist results don't appear in LVM command output.)
+# The result is still logged to syslog.
+
+logresult() {
+	if [[ "$QUIET" -eq 0 ]]; then
+		printf '  %s: %s\n' "${SCRIPTNAME}" "$1" >&2
+	fi
+	logger "${SCRIPTNAME}: $1" >/dev/null 2>&1 || true
 }
 
 require_opt() {
@@ -924,7 +939,7 @@ do_takeover() {
 		fi
 	done
 
-	logmsg "started $GROUP with key $OURKEY."
+	logresult "started $GROUP with key $OURKEY."
 	exit 0
 }
 
@@ -1042,7 +1057,7 @@ do_start() {
 		fi
 	done
 
-	logmsg "started $GROUP with key $OURKEY."
+	logresult "started $GROUP with key $OURKEY."
 	exit 0
 }
 
@@ -1093,7 +1108,7 @@ do_stop() {
 		errorexit "stop $GROUP failed."
 	fi
 
-	logmsg "stopped $GROUP with key $OURKEY."
+	logresult "stopped $GROUP with key $OURKEY."
 	exit 0
 }
 
@@ -1167,7 +1182,7 @@ do_clear() {
 		errorexit "clear $GROUP failed."
 	fi
 
-	logmsg "cleared $GROUP reservation and keys"
+	logresult "cleared $GROUP reservation and keys"
 	exit 0
 }
 
@@ -1245,7 +1260,7 @@ do_remove() {
 
 	test "$err" -eq 0 || errorexit "remove $GROUP failed."
 
-	logmsg "removed key $REMKEY for $GROUP."
+	logresult "removed key $REMKEY for $GROUP."
 	exit 0
 }
 
@@ -1443,6 +1458,7 @@ DO_READKEYS=0
 DO_READRESERVATION=0
 DO_READ=0
 DO_CLAIM=0
+QUIET=0
 
 # Option values are set from command-line options below.  Initialize them
 # so variables of the same name in the caller's environment are not used.
@@ -1502,7 +1518,7 @@ fi
 
 GETOPT="getopt"
 
-OPTIONS=$("$GETOPT" -o h -l help,claim,ourkey:,removekey:,key:,prtype:,access:,ptpl,debug,device:,vg: -n "${SCRIPTNAME}" -- "$@") ||
+OPTIONS=$("$GETOPT" -o h -l help,claim,quiet,ourkey:,removekey:,key:,prtype:,access:,ptpl,debug,device:,vg: -n "${SCRIPTNAME}" -- "$@") ||
 	errorexit "invalid option."
 eval set -- "$OPTIONS"
 
@@ -1529,6 +1545,9 @@ do
 		;;
 	--claim)
 		DO_CLAIM=1
+		;;
+	--quiet)
+		QUIET=1
 		;;
 	--device)
 		LAST_DEVICE=$2

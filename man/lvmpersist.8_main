@@ -206,6 +206,11 @@ the local key and exit with status 2.
 .B --ptpl
 .br
 Enable persist through power loss during start (register.)
+.TP
+.B --quiet
+.br
+Do not print the result of start, stop, remove and clear to stderr.
+The result is still logged to syslog.
 .P
 DEST:
 .TP
@@ -643,7 +648,6 @@ $ vgcreate vg /dev/sda /dev/sdb
 $ vgchange --setpersist y vg
   Volume group "vg" successfully changed.
 $ vgchange --persist start vg
-  lvmpersist: started vg with key 0x1000000000000001.
 $ vgchange --persist check vg
   key for local host is registered: 0x1000000000000001
   reservation WE for local host
@@ -653,7 +657,6 @@ $ lvcreate -l1 -n lvol0 vg
 $ vgchange -an vg
   0 logical volume(s) in volume group "vg" now active
 $ vgchange --persist stop vg
-  lvmpersist: stopped vg with key 0x1000000000000001.
 $ vgchange -ay vg
   persistent reservation is not started.
   Cannot access VG vg without persistent reservation.
@@ -661,7 +664,6 @@ $ lvcreate -l1 -n lvol1 vg
   persistent reservation is not started.
   Cannot access VG vg without persistent reservation.
 $ vgchange --persist start vg
-  lvmpersist: started vg with key 0x1000000000000001.
 $ vgchange -ay vg
   1 logical volume(s) in volume group "vg" now active
 $ lvcreate -l1 -n lvol1 vg
@@ -683,7 +685,6 @@ $ vgchange --persist check vg
 $ dd if=/dev/zero of=/dev/sda
 dd: error writing '/dev/sda': Input/output error
 $ vgchange --persist start --removekey 0x1000000000000001 vg
-  lvmpersist: started vg with key 0x1000000000000002.
 $ vgchange -ay vg
   2 logical volume(s) in volume group "vg" now active
 $ vgchange --persist check vg
@@ -721,7 +722,6 @@ $ vgcreate --shared vg /dev/sda /dev/sdb
 $ vgchange --setpersist y vg
   Volume group "vg" successfully changed.
 $ vgchange --persist start vg
-  lvmpersist: started vg with key 0x1000000000010001.
 $ vgchange --persist check vg
   key for local host is registered: 0x1000000000010001
   keys for all registered hosts: 0x1000000000010001
@@ -734,7 +734,6 @@ host2:
 $ lvmconfig local/host_id
 host_id=2
 $ vgchange --persist start vg
-  lvmpersist: started vg with key 0x1000000000010002.
 $ vgchange --lockstart vg
   VG vg starting sanlock lockspace
   Starting locking.  Waiting for sanlock...
@@ -752,7 +751,6 @@ $ vgchange -an vg
   0 logical volume(s) in volume group "vg" now active
 $ vgchange --lockstop vg
 $ vgchange --persist stop vg
-  lvmpersist: stopped vg with key 0x1000000000010002.
 $ vgchange --persist check vg
   key for local host is not registered (host_id 2)
   keys for all registered hosts: 0x1000000000010001
