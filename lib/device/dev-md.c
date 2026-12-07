@@ -364,15 +364,16 @@ static int _md_sysfs_attribute_snprintf(char *path, size_t size,
 	return ret;
 }
 
+__attribute__((format(scanf, 4, 5)))
 static int _md_sysfs_attribute_scanf(struct dev_types *dt,
 				     struct device *dev,
 				     const char *attribute_name,
-				     const char *attribute_fmt,
-				     void *attribute_value)
+				     const char *attribute_fmt, ...)
 {
 	char path[PATH_MAX] = { 0 };
 	char buffer[MD_MAX_SYSFS_SIZE] = { 0 };
 	FILE *fp;
+	va_list ap;
 	int ret = 0;
 
 	if (_md_sysfs_attribute_snprintf(path, sizeof(path), dt,
@@ -389,7 +390,11 @@ static int _md_sysfs_attribute_scanf(struct dev_types *dt,
 		goto out;
 	}
 
-	if ((ret = sscanf(buffer, attribute_fmt, attribute_value)) != 1) {
+	va_start(ap, attribute_fmt);
+	ret = vsscanf(buffer, attribute_fmt, ap);
+	va_end(ap);
+
+	if (ret != 1) {
 		log_error("%s sysfs attr %s not in expected format: %s",
 			  dev_name(dev), attribute_name, buffer);
 		goto out;
