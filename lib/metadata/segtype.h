@@ -360,6 +360,19 @@ struct segment_type *init_unknown_segtype(struct cmd_context *cmd,
  * warns after the resize and points the user at lvchange --resync.
  */
 #define RAID_FEATURE_EXTEND_RESYNC		(1U << 9) /* version 1.15.0 */
+/*
+ * RAID_FEATURE_RELIABLE_CHECK_REPAIR
+ * Upstream kernel commit 74694bcbdf7e made raid_message() use the same
+ * recovery state as the status, so dm-raid no longer returns a spurious
+ * EBUSY for a check/repair message while the MD sync thread is starting
+ * up after an activation.
+ *
+ * Commit 74694bcbdf7e did not bump the dm-raid version number: 4.19 and
+ * 5.0 both report 1.14.0.  The only way to be certain the new behavior
+ * exists is to check for version 1.15.0, the version this feature shares
+ * with RAID_FEATURE_EXTEND_RESYNC, so let it alias that bit.
+ */
+#define RAID_FEATURE_RELIABLE_CHECK_REPAIR	RAID_FEATURE_EXTEND_RESYNC
 
 bool raid_is_available(const struct logical_volume *lv);
 #ifdef RAID_INTERNAL

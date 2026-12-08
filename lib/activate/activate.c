@@ -1226,11 +1226,16 @@ int lv_raid_sync_action(const struct logical_volume *lv, char **sync_action)
 	return r;
 }
 
+#define RAID_MESSAGE_RETRIES 5
+#define RAID_MESSAGE_USLEEP_DELAY 300000
+
 int lv_raid_message(const struct logical_volume *lv, const char *msg)
 {
 	struct lv_status_raid *raid_status;
 	struct dev_manager *dm = NULL;
-	int r = 0;
+	const struct segment_type *segtype;
+	unsigned attrs = 0;
+	int i, retries, r = 0;
 
 	if (!seg_is_raid(first_seg(lv))) {
 		/*
@@ -1249,6 +1254,8 @@ int lv_raid_message(const struct logical_volume *lv, const char *msg)
 			  display_lvname(lv));
 		return 0;
 	}
+
+	segtype = first_seg(lv)->segtype;
 
 	if (!lv_info(lv->vg->cmd, lv, 0, NULL, 0, 0)) {
 		log_error("Unable to send message to an inactive logical volume.");
@@ -1289,7 +1296,25 @@ int lv_raid_message(const struct logical_volume *lv, const char *msg)
 	if (!(dm = dev_manager_create(lv->vg->cmd, lv->vg->name, 1)))
 		return_0;
 
+	/*
+	 * Older targets return a spurious EBUSY for a check/repair
+	 * message while the MD sync thread is still starting up after
+	 * an activation, even though the status reports the array as
+	 * idle.  Targets with RAID_FEATURE_RELIABLE_CHECK_REPAIR have
+	 * the fix, so only the others get a few retries.
+	 */
+	retries = RAID_MESSAGE_RETRIES;
+	if (segtype->ops->target_present &&
+	    segtype->ops->target_present(lv->vg->cmd, NULL, &attrs) &&
+	    (attrs & RAID_FEATURE_RELIABLE_CHECK_REPAIR))
+		retries = 0;
+
 	r = dev_manager_raid_message(dm, lv, msg);
+	for (i = 0; !r && i < retries; i++) {
+		if (!sigint_usleep(RAID_MESSAGE_USLEEP_DELAY))
+			break;
+		r = dev_manager_raid_message(dm, lv, msg);
+	}
 out:
 	if (dm)
 		dev_manager_destroy(dm);
