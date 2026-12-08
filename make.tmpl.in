@@ -245,7 +245,7 @@ WFLAGS += \
 	-Wall \
 	-Wcast-align \
 	-Wfloat-equal \
-	-Werror=format-security \
+	-Wformat-security \
 	-Winline \
 	-Wmissing-format-attribute \
 	-Wmissing-include-dirs \
@@ -268,6 +268,8 @@ ifeq ("@HAVE_WJUMP@", "yes")
 # GCC 4.3/4.4 -Wlogical-op is broken; -Wjump-misses-init is 4.5+.
 WFLAGS += -Wlogical-op
 WCFLAGS += -Wjump-misses-init
+# -Werror=<warning> needs 4.3+, so this gate covers it too.
+WFLAGS += -Werror=format-security
 endif
 
 ifeq ("@HAVE_WCLOBBERED@", "yes")
