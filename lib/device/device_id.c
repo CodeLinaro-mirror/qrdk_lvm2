@@ -3422,6 +3422,18 @@ void device_ids_validate(struct cmd_context *cmd, struct dm_list *scanned_devs, 
 			log_debug("Validate %s %s PVID %s: found on %s",
 				  idtype_to_str(du->idtype), du->idname ?: ".", du->pvid ?: ".", devname);
 
+			/*
+			 * The dev holding this PVID may already be correctly
+			 * described by this du, in which case the re-pairing
+			 * changes nothing and the devices file does not need
+			 * to be rewritten.  Without this check, a duplicate du
+			 * that wrongly matched the dev would cause every
+			 * command to rewrite the devices file.
+			 */
+			if (!du->idname || strcmp(du->idname, devname) ||
+			    !du->devname || strcmp(du->devname, devname))
+				update_file = 1;
+
 			dup_devname1 = strdup(devname);
 			dup_devname2 = strdup(devname);
 			dup_devname3 = strdup(devname);
@@ -3447,7 +3459,6 @@ void device_ids_validate(struct cmd_context *cmd, struct dm_list *scanned_devs, 
 			dev->flags |= DEV_MATCHED_USE_ID;
 			dm_list_add(&dev->ids, &id->list);
 			dev_get_partition_number(dev, &du->part);
-			update_file = 1;
 			cmd->device_ids_invalid = 1;
 			continue;
 		}
