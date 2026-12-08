@@ -47,12 +47,23 @@ make_stuck_lv() {
 
 # The array oscillates between an interrupted recovery and idle, so wait for
 # the dead-primary idle state (a failed leg 'D' and the out-of-sync leg 'a').
+# A single idle sample is not enough: the recovery that follows the failed
+# source can still be about to start, and the status reader in lvconvert then
+# reports the array as not in sync instead of stuck.  The reader samples for
+# about three seconds before it calls the array stuck, so only hand the state
+# back once it has outlasted that window.
 wait_dead_primary() {
-	local i a
+	local i a idle
 
-	for i in {1..40}; do
+	idle=0
+	for i in {1..80}; do
 		a=( $(dmsetup status --noflush "$vg-$1") ) || die "Unable to get status of $vg/$1"
-		[[ "${a[7]}" = "idle" && "${a[5]}" = *D* && "${a[5]}" = *a* ]] && return 0
+		if [[ "${a[7]}" = "idle" && "${a[5]}" = *D* && "${a[5]}" = *a* ]]; then
+			(( ++idle ))
+			[[ $idle -ge 17 ]] && return 0
+		else
+			idle=0
+		fi
 		sleep .25
 	done
 	return 1
