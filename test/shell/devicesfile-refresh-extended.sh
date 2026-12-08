@@ -228,6 +228,7 @@ create_loops
 create_pvs
 create_sysfs
 losetup -D
+aux udev_wait
 
 ########################################################################
 # initial state:
