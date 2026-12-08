@@ -3158,7 +3158,7 @@ void device_ids_validate(struct cmd_context *cmd, struct dm_list *scanned_devs, 
 	struct dm_list del_devs;
 	struct device *dev = NULL;
 	struct device_list *devl;
-	struct dev_use *du, *du2;
+	struct dev_use *du, *du2, *du3;
 	struct dev_id *id;
 	const char *devname;
 	char *tmpdup;
@@ -3541,7 +3541,8 @@ void device_ids_validate(struct cmd_context *cmd, struct dm_list *scanned_devs, 
 	/*
 	 * When dev names change and a PVID is found on a new device, there
 	 * could be an another devname entry with the same device name but a
-	 * blank PVID, which we remove here.
+	 * blank PVID, or a duplicate entry for the same PVID, which we remove
+	 * here.
 	 */
 	dm_list_iterate_items(du, &cmd->use_devices) {
 		if (du->idtype != DEV_ID_TYPE_DEVNAME)
@@ -3552,7 +3553,7 @@ void device_ids_validate(struct cmd_context *cmd, struct dm_list *scanned_devs, 
 			continue;
 		if (!du->dev)
 			continue;
-		dm_list_iterate_items(du2, &cmd->use_devices) {
+		dm_list_iterate_items_safe(du2, du3, &cmd->use_devices) {
 			if (du == du2)
 				continue;
 			if (du2->idtype != DEV_ID_TYPE_DEVNAME)
@@ -3568,8 +3569,14 @@ void device_ids_validate(struct cmd_context *cmd, struct dm_list *scanned_devs, 
 				dm_list_move(&del_devs, &du2->list);
 				update_file = 1;
 				cmd->device_ids_invalid = 1;
+			} else if (!memcmp(du->pvid, du2->pvid, ID_LEN) &&
+				   (!du2->dev || (du2->dev == du->dev))) {
+				log_debug("Validate %s %s PVID %s: remove duplicate entry for PVID",
+					  idtype_to_str(du2->idtype), du2->idname ?: ".", du2->pvid);
+				dm_list_move(&del_devs, &du2->list);
+				update_file = 1;
+				cmd->device_ids_invalid = 1;
 			}
-			break;
 		}
 	}
 
