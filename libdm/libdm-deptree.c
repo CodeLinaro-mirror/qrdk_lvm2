@@ -4345,10 +4345,10 @@ static struct load_segment *_get_single_load_segment(struct dm_tree_node *node,
 	return seg;
 }
 
-static int _thin_validate_device_id(uint32_t device_id)
+static int _thin_validate_device_id(uint64_t device_id)
 {
 	if (device_id > DM_THIN_MAX_DEVICE_ID) {
-		log_error("Device id %u is higher than %u.",
+		log_error("Device id %" PRIu64 " is higher than %u.",
 			  device_id, DM_THIN_MAX_DEVICE_ID);
 		return 0;
 	}
@@ -4473,19 +4473,19 @@ int dm_tree_node_add_thin_pool_message(struct dm_tree_node *node,
 		if (!_thin_validate_device_id(id1) ||
 		    !_thin_validate_device_id(id2))
 			return_0;
-		tm->message.u.m_create_snap.device_id = id1;
-		tm->message.u.m_create_snap.origin_id = id2;
+		tm->message.u.m_create_snap.device_id = (uint32_t) id1;
+		tm->message.u.m_create_snap.origin_id = (uint32_t) id2;
 		break;
 	case DM_THIN_MESSAGE_CREATE_THIN:
 		if (!_thin_validate_device_id(id1))
 			return_0;
-		tm->message.u.m_create_thin.device_id = id1;
+		tm->message.u.m_create_thin.device_id = (uint32_t) id1;
 		tm->expected_errno = EEXIST;
 		break;
 	case DM_THIN_MESSAGE_DELETE:
 		if (!_thin_validate_device_id(id1))
 			return_0;
-		tm->message.u.m_delete.device_id = id1;
+		tm->message.u.m_delete.device_id = (uint32_t) id1;
 		tm->expected_errno = ENODATA;
 		break;
 	case DM_THIN_MESSAGE_SET_TRANSACTION_ID:

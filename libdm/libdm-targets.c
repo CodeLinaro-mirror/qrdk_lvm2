@@ -133,7 +133,7 @@ DM_EXPORT_NEW_SYMBOL(int, dm_get_status_raid, 1_02_218)
 	 * the actual length for callers that know the RAID component layout.
 	 */
 	if (i > (pp - p - 1))
-		i = pp - p - 1;
+		i = (int) (pp - p - 1);
 
 	if (!(s->dev_health = dm_pool_strndup(mem, p, i))) /* health chars */
 		goto_bad;
@@ -535,7 +535,7 @@ int dm_get_status_cache(struct dm_pool *mem, const char *params,
 	if (!(p = _skip_fields(p, 1)))
 		goto_bad;
 
-	i = p - pp;
+	i = (int) (p - pp);
 	if ((i < 1) ||
 	    !(s->policy_name = dm_pool_zalloc(mem, i)))
 		goto_bad;

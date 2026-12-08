@@ -3458,7 +3458,7 @@ static int _do_get_custom_fd(const char *env_var_name, int *fd)
 		return 0;
 	}
 
-	*fd = tmp_fd;
+	*fd = (int) tmp_fd;
 	return 1;
 }
 

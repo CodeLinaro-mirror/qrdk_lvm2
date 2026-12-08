@@ -909,10 +909,11 @@ static int _translate_time_items(struct dm_report *rh, struct time_info *info,
 				 const char **data_out)
 {
 	struct time_item *ti, *ti_p = NULL;
-	long multiplier = 1;
+	int multiplier = 1;
 	struct tm tm_now;
 	time_id_t id;
-	long num;
+	int num;
+	long lnum;
 	struct tm tm; /* absolute time */
 	time_t t = 0; /* offset into past before absolute time */
 	time_t t1, t2;
@@ -927,13 +928,18 @@ static int _translate_time_items(struct dm_report *rh, struct time_info *info,
 		id = ti->prop->id;
 
 		if (_is_time_num(id)) {
+			/*
+			 * Same accepted range as _get_number() in
+			 * libdm/libdm-report.c; keep the two in sync.
+			 */
 			errno = 0;
 			/* coverity[check_return]  num is used through the switch() */
-			num = strtol(ti->s, NULL, 10);
-			if (errno) {
+			lnum = strtol(ti->s, NULL, 10);
+			if (errno || lnum < 0 || lnum > INT_MAX) {
 				log_error("_translate_time_items: invalid time.");
 				return 0;
 			}
+			num = (int) lnum;
 			switch (id) {
 				case TIME_NUM_MULTIPLIER_NEGATIVE:
 					multiplier = -num;
@@ -994,13 +1000,13 @@ static int _translate_time_items(struct dm_report *rh, struct time_info *info,
 					tm.tm_min = multiplier;
 					break;
 				case TIME_UNIT_MINUTE_REL:
-					t += (multiplier * SECS_PER_MINUTE);
+					t += (time_t) multiplier * SECS_PER_MINUTE;
 					break;
 				case TIME_UNIT_HOUR:
 					tm.tm_hour = multiplier;
 					break;
 				case TIME_UNIT_HOUR_REL:
-					t += (multiplier * SECS_PER_HOUR);
+					t += (time_t) multiplier * SECS_PER_HOUR;
 					break;
 				case TIME_UNIT_AM:
 					if (ti_p && ti_p->prop->id == TIME_NUM_MULTIPLIER)
@@ -1010,13 +1016,13 @@ static int _translate_time_items(struct dm_report *rh, struct time_info *info,
 					if (ti_p && _is_time_unit(ti_p->prop->id))
 						t -= 12 * SECS_PER_HOUR;
 					else if (ti_p && ti_p->prop->id == TIME_NUM_MULTIPLIER)
-						tm.tm_hour = multiplier + 12;
+						tm.tm_hour = (int) ((time_t) multiplier + 12);
 					break;
 				case TIME_UNIT_DAY:
 					t += multiplier * SECS_PER_DAY;
 					break;
 				case TIME_UNIT_WEEK:
-					t += multiplier * 7 * SECS_PER_DAY;
+					t += (time_t) multiplier * 7 * SECS_PER_DAY;
 					break;
 				case TIME_UNIT_MONTH:
 					/* if months > 12, convert to years first */

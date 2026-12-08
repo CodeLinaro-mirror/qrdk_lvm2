@@ -241,7 +241,7 @@ static int _get_pid_starttime(int *pid, unsigned long long *starttime)
 	char buf[1024];
 	char *p;
 	int fd;
-	int e;
+	ssize_t e;
 
 	if ((fd = open(_statfile, O_RDONLY)) == -1) {
 		log_sys_debug("open", _statfile);
@@ -536,7 +536,7 @@ static void _set_time_prefix(char *prefix, int buflen)
 	if (!localtime_r(&ts.tv_sec, &time_info))
 		goto fail;
 
-	len = strftime(prefix, buflen, "%H:%M:%S", &time_info);
+	len = (int) strftime(prefix, buflen, "%H:%M:%S", &time_info);
 	if (!len)
 		goto fail;
 

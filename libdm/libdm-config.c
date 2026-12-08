@@ -1331,8 +1331,17 @@ int dm_config_get_uint32(const struct dm_config_node *cn, const char *path,
 	if (!n || !n->v || n->v->type != DM_CFG_INT)
 		return 0;
 
-	if (result)
-		*result = n->v->v.i;
+	if (result) {
+		/*
+		 * A negative value is kept: the signed callers of this
+		 * accessor read it back through uint32_t (read_ahead = -1).
+		 * One above uint32 cannot be stored, so refuse it rather than
+		 * report a wrapped value as valid.
+		 */
+		if (n->v->v.i > (int64_t) UINT32_MAX)
+			return 0;
+		*result = (uint32_t) n->v->v.i;
+	}
 	return 1;
 }
 

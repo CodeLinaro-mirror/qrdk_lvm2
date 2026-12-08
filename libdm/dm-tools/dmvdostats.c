@@ -271,20 +271,20 @@ static void _fixup_labels(struct dm_vdo_stats_full *full)
 	}
 }
 
-static void _print_field(const char *label, const char *value, int max_len)
+static void _print_field(const char *label, const char *value, size_t max_len)
 {
 	printf("  %s%*s : %s\n",
-	       label, max_len - (int) strlen(label), "", value);
+	       label, (int) (max_len - strlen(label)), "", value);
 }
 
 static void _print_field_na(const char *label, const char *value,
-			    int na, int max_len)
+			    int na, size_t max_len)
 {
 	_print_field(label, na ? "N/A" : value, max_len);
 }
 
 static void _print_size_fields(const struct vdo_derived *d,
-			       int na, int max_len)
+			       int na, size_t max_len)
 {
 	char buf[MAX_FMT_BUF];
 

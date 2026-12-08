@@ -1297,7 +1297,10 @@ static int _compare_vdo_option(const char *b1, const char *b2)
 		if (is_lvchange || !cn->v || (cn->v->type != DM_CFG_INT))\
 			goto err;\
 		if (vtp->var != cn->v->v.i) {\
-			vtp->var = cn->v->v.i;\
+			vtp->var = (__typeof__(vtp->var)) cn->v->v.i;\
+			/* Refuse a value the field cannot hold. */\
+			if (vtp->var != cn->v->v.i)\
+				goto err;\
 			u |= onoff;\
 		}\
 		continue;\

@@ -9536,8 +9536,8 @@ int activate_and_wipe_lv(struct logical_volume *lv, int wipe_mode, int yes, forc
 static struct logical_volume *_create_virtual_origin(struct cmd_context *cmd,
 						     struct volume_group *vg,
 						     const char *lv_name,
-						     uint32_t permission,
-						     uint64_t voriginextents)
+						     uint64_t permission,
+						     uint32_t voriginextents)
 {
 	const struct segment_type *segtype;
 	char vorigin_name[NAME_LEN];

@@ -3110,18 +3110,40 @@ typedef enum {
 	RANGE_YEAR
 } time_range_t;
 
+/*
+ * strtol() returns long, but the date and time fields hold int, so read the
+ * number through long and refuse one that does not fit, or that has no
+ * digits at all, instead of narrowing it here.  lib/report/report.c applies
+ * the same bound inline in _translate_time_items(), since libdm cannot share
+ * this helper; keep the two in sync.
+ */
+static int _get_number(const char *str, int *num, char **end)
+{
+	long n;
+
+	errno = 0;
+	n = strtol(str, end, 10);
+	if (*end == str || errno || n < 0 || n > INT_MAX)
+		return 0;
+
+	*num = (int) n;
+	return 1;
+}
+
 static char *_get_date(char *str, struct tm *tm, time_range_t *range)
 {
 	time_range_t tmp_range = RANGE_NONE;
-	long n1, n2 = -1, n3 = -1;
+	int n1, n2 = -1, n3 = -1;
 	char *s = str, *end;
 	size_t len = 0;
 
 	if (!isdigit((unsigned char) *s))
 		/* we need a year at least */
-		return NULL;
+		goto bad;
 
-	n1 = strtol(s, &end, 10);
+	if (!_get_number(s, &n1, &end))
+		goto bad;
+
 	if (n1 <= 1900 || n1 > 9999)
 		goto_bad;
 
@@ -3129,11 +3151,13 @@ static char *_get_date(char *str, struct tm *tm, time_range_t *range)
 		len += (4 - (end - s)); /* diff in length from standard YYYY */
 		s = end + 1;
 		if (isdigit((unsigned char) *s)) {
-			n2 = strtol(s, &end, 10);
+			if (!_get_number(s, &n2, &end))
+				goto bad;
 			len += (2 - (end - s)); /* diff in length from standard MM */
 			if (*end == DELIM_DATE) {
 				s = end + 1;
-				n3 = strtol(s, &end, 10);
+				if (!_get_number(s, &n3, &end))
+					goto bad;
 				len += (2 - (end - s)); /* diff in length from standard DD */
 			}
 		}
@@ -3161,14 +3185,14 @@ static char *_get_date(char *str, struct tm *tm, time_range_t *range)
 				n2 = (n1 / 100) % 100;
 				n1 = n1 / 10000;
 			} else
-					goto_bad;
+					goto bad;
 		} else {
 			if (len == 7) {
 				tmp_range = RANGE_MONTH;
 				/* YYYY-MM */
 				n3 = 1;
 			} else
-				goto_bad;
+				goto bad;
 		}
 	}
 
@@ -3201,7 +3225,7 @@ bad:
 static char *_get_time(char *str, struct tm *tm, time_range_t *range)
 {
 	time_range_t tmp_range = RANGE_NONE;
-	long n1, n2 = -1, n3 = -1;
+	int n1, n2 = -1, n3 = -1;
 	char *s = str, *end;
 	size_t len = 0;
 
@@ -3211,16 +3235,20 @@ static char *_get_time(char *str, struct tm *tm, time_range_t *range)
 		return (char *) _skip_space(s);
 	}
 
-	n1 = strtol(s, &end, 10);
+	if (!_get_number(s, &n1, &end))
+		goto bad;
+
 	if (*end == DELIM_TIME) {
 		len += (2 - (end - s)); /* diff in length from standard HH */
 		s = end + 1;
 		if (isdigit((unsigned char) *s)) {
-			n2 = strtol(s, &end, 10);
+			if (!_get_number(s, &n2, &end))
+				goto bad;
 			len += (2 - (end - s)); /* diff in length from standard MM */
 			if (*end == DELIM_TIME) {
 				s = end + 1;
-				n3 = strtol(s, &end, 10);
+				if (!_get_number(s, &n3, &end))
+					goto bad;
 				len += (2 - (end - s)); /* diff in length from standard SS */
 			}
 		}
@@ -3248,14 +3276,14 @@ static char *_get_time(char *str, struct tm *tm, time_range_t *range)
 				n2 = (n1 / 100) % 100;
 				n1 = n1 / 10000;
 			} else
-				goto_bad;
+				goto bad;
 		} else {
 			if (len == 5) {
 				/* HH:MM */
 				tmp_range = RANGE_MINUTE;
 				n3 = 0;
 			} else
-				goto_bad;
+				goto bad;
 		}
 	}
 
@@ -3296,7 +3324,7 @@ bad:
 /* The offset is always an absolute offset against GMT! */
 static char *_get_tz(char *str, int *tz_supplied, int *offset)
 {
-	long n1, n2 = -1;
+	int n1, n2 = -1;
 	char *s = str, *end;
 	int sign = 1; /* +HH:MM by default */
 	size_t len = 0;
@@ -3315,12 +3343,15 @@ static char *_get_tz(char *str, int *tz_supplied, int *offset)
 			return (char *) _skip_space(s);
 	}
 
-	n1 = strtol(s, &end, 10);
+	if (!_get_number(s, &n1, &end))
+		goto bad;
+
 	if (*end == DELIM_TIME) {
 		len = (2 - (end - s)); /* diff in length from standard HH */
 		s = end + 1;
 		if (isdigit((unsigned char) *s)) {
-			n2 = strtol(s, &end, 10);
+			if (!_get_number(s, &n2, &end))
+				goto bad;
 			len = (2 - (end - s)); /* diff in length from standard MM */
 		}
 	}
@@ -3337,19 +3368,24 @@ static char *_get_tz(char *str, int *tz_supplied, int *offset)
 			n2 = n1 % 100;
 			n1 = n1 / 100;
 		} else
-			return NULL;
+			goto bad;
 	}
 
 	if (n2 < 0 || n2 > 60)
-		return NULL;
+		goto bad;
 
 	if (n1 < 0 || n1 > 14)
-		return NULL;
+		goto bad;
 
 	/* timezone offset in seconds */
 	*offset = sign * ((n1 * 3600) + (n2 * 60));
 	*tz_supplied = 1;
 	return (char *) _skip_space(end);
+
+bad:
+	log_error("Incorrect timezone format.");
+
+	return NULL;
 }
 
 static int _local_tz_offset(time_t t_local)
