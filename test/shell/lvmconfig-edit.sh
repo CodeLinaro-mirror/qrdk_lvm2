@@ -164,17 +164,17 @@ rm -f bad2.conf
 invalid lvmconfig --edit devcies/filter=1 --file bad2.conf 2>err
 grep 'unknown' err
 grep 'edit rejected' err
-not test -e bad2.conf
+test ! -e bad2.conf
 
 # Wrong value type (string for an int setting) is rejected
 invalid lvmconfig --edit log/verbose=\"notanumber\" --file bad2.conf 2>err
 grep 'invalid type' err
-not test -e bad2.conf
+test ! -e bad2.conf
 
 # Invalid boolean value is rejected
 invalid lvmconfig --edit global/use_lvmlockd=\"maybe\" --file bad2.conf 2>err
 grep 'expected boolean value' err
-not test -e bad2.conf
+test ! -e bad2.conf
 
 # A rejected edit leaves an existing file unchanged
 rm -f keep.conf
