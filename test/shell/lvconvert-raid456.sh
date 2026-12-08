@@ -26,7 +26,10 @@ get_image_pvs() {
 # MAIN
 ########################################################
 aux raid456_replace_works || skip
-aux have_raid 1 3 0 || skip
+# Do not run this on old dm-raid: with 1.3.5 the kernel issues I/O
+# past the end of each 512KiB image and then fails every leg of the
+# array.
+aux have_raid 1 9 2 || skip
 
 aux prepare_vg 7  # 7 devices for 2 dev replacement of 5-dev RAID6
 
