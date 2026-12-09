@@ -3,7 +3,9 @@
 # (see GLOBAL_PROTECT_ANALYSIS_GLM53_20261109.md):
 #
 # H8: vgcreate of a local VG on a host using lvmlockd with no shared VGs
-#     bootstraps global mode 1 and must not require a PR key (pr_key/host_id).
+#     bootstraps global mode 2 and uses PR when a PR key (pr_key/host_id)
+#     is configured; without a key it uses global mode 1 (no global lock
+#     exists to take) and must not require a PR key (pr_key/host_id).
 # M1: PR is not taken on a device arg that already failed a check.
 # H1: pvchange --uuid with --select or without args is refused instead of
 #     bypassing the global protection and proceeding.  The same applies to
@@ -25,19 +27,43 @@ fi
 echo "== Test 1 (H8): local vgcreate with use_lvmlockd and no shared VGs =="
 
 # A local VG on a host with use_lvmlockd=1 and no shared VGs bootstraps
-# the global mode.  With no pr_key/host_id configured, the old code
-# selected global mode 2 and failed to derive a global PR key; the fix
-# selects global mode 1 (no global lock exists to take).
+# the global mode.  With no pr_key/host_id configured, PR cannot be used,
+# so the local VG bootstraps global mode 1 (no global lock exists to
+# take) instead of failing to derive a global PR key.  (With a
+# pr_key/host_id configured, it bootstraps global mode 2 and takes the
+# global PR on the devices while creating the VG.)
 
 if node1 "vgs --noheadings -o lock_type 2>/dev/null" | grep -qE "sanlock|dlm|idm"; then
     echo "SKIP: shared VGs exist, H8 requires a clean cluster"
 else
+    # remove pr_key/host_id from lvmlocal.conf, and from lvm.conf which
+    # the test framework regenerates from the merged config (including
+    # the local settings from lvmlocal.conf)
     node1 "sed -i -e '/pr_key/d' -e '/host_id/d' /etc/lvm/lvmlocal.conf"
+    node1 "sed -i -e '/pr_key/d' -e '/host_id/d' /etc/lvm/lvm.conf"
+    node1 "lvmconfig --mergedconfig local/host_id 2>&1" | grep -q "not found"
+
     node1 vgcreate localvg $dev2
     node1 "vgs --noheadings -o vg_name localvg" | grep -q localvg
     node1 vgremove -y localvg
+
+    # with no PR key, pvcreate also continues without global protection
+    # (assumed global mode 2, PR unavailable)
+    node1 "pvcreate -y $dev2 2>&1" > out
+    grep -q "No pr_key or host_id configured; device args are not protected between hosts" out
+    node1 pvremove -y $dev2
+
     # restore the host_id that the node was created with
     node1 "sed -i -e '/pr_key/d' -e '/local {/a\\    host_id = 1' /etc/lvm/lvmlocal.conf"
+
+    # with a host_id, a local vgcreate takes the global PR (assumed
+    # global mode 2) on the devices while creating the VG, and releases
+    # it afterwards; the PR key is not left registered
+    node1 vgcreate localvg2 $dev2
+    node1 "vgs --noheadings -o vg_name localvg2" | grep -q localvg2
+    node1 "journalctl --no-pager -n 100 | grep -q 'lvmpersist: started.*with key 0x1000000000000001'"
+    node1 vgremove -y localvg2
+    node1 "lvmpersist read-keys --device $dev2 | grep -q 'keys: none'"
 fi
 
 echo "== Test 2: shared VG with PR for the dev args tests =="

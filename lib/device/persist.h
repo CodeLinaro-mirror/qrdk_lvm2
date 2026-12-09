@@ -150,6 +150,8 @@ int setpersist_arg_flags(const char *str, uint32_t *flags);
  */
 int persist_policy_get(struct cmd_context *cmd);
 
+int persist_key_available(struct cmd_context *cmd);
+
 /*
  * The lvmlockd global mode from lvm.conf global/lvmlockd_global:
  * LOCKD_GLOBAL_MODE_1/2 when set explicitly, 0 for global_mode_auto,

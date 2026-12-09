@@ -521,7 +521,9 @@ vgcreate/vgextend device args.
 .B persistent_reservations = ["none"]
 .br
 Never use PR.  Commands that would start or enable PR fail with an error.
-With use_lvmlockd=1, lvmlockd uses global_mode_1 only.
+With use_lvmlockd=1, lvmlockd uses global_mode_1 only.  With no shared VG
+holding the global lock, commands that change devices not in a VG (e.g.
+pvcreate) continue without global device protection, and print a warning.
 .P
 A pr_key or host_id (see Local Settings above) must be set to use PR,
 and the same policy value should be used on all hosts sharing the same

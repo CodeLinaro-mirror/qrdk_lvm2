@@ -443,16 +443,22 @@ bad:
  * GM2 VGs (GMX, mixed), global protection is not used until the mix is
  * resolved.  When the scan finds no shared VGs, the GM will be bootstrapped
  * by vgcreate --shared (lockd_get_bootstrap_global_mode).  Before the
- * first shared VG is bootstrapped, functionality may be limited, depending
- * on the lvmlockd_global setting:
- * - global_mode_auto: commands requiring global protection will fail until
- *   the first shared VG is created, which establishes the GM.
+ * first shared VG is bootstrapped, behavior depends on the lvmlockd_global
+ * setting:
+ * - global_mode_auto: GM2 is assumed, and PR is used to protect devices
+ *   when possible (this includes vgcreate of local VGs and dev args
+ *   commands, e.g. pvcreate.)  If the devices do not support PR, or no PR
+ *   key is configured, those commands continue without global protection.
  * - global_mode_1: commands requiring the global lock will fail until the
  *   first shared VG is created, which establishes the GM.
  * - global_mode_2: commands requiring global protection will succeed using
  *   PR if the devices support it.  If devices do not support it, then
  *   commands requiring global protection will fail until the first VG is
  *   created which can provide a global lock.
+ *
+ * With persistent_reservations=none (and global_mode_auto), PR is not used,
+ * so with no shared VGs there is neither PR nor GL: dev args commands
+ * continue without global protection, as vgcreate does.
  *
  * lvmlockd does not store the GM persistently.  Each global lock request
  * includes the GM and the name of the VG holding the global lock (found from
@@ -465,7 +471,9 @@ bad:
  * be set to "auto" in which case the GM seen in the scan is used, and the
  * vgcreate bootstrap mode is derived from lvm.conf persistent_reservations:
  * GM2 when auto or full is set (falling back to GM1 for non-sanlock
- * lock types), otherwise (none) GM1.  A config setting that conflicts
+ * lock types), otherwise (none) GM1.  A local VG bootstraps GM2 under
+ * auto/full like a shared sanlock VG, but falls back to GM1 when no PR
+ * key is configured.  A config setting that conflicts
  * with the GM seen in the scan is an error.
  *
  * lockd_global_devices_lock() uses the GM to decide how to protect device args
@@ -621,18 +629,6 @@ int lockd_get_bootstrap_global_mode(struct cmd_context *cmd, const char *lock_ty
 	int non_sanlock = lockd_type && strcmp(lock_type, "sanlock");
 	int config_mode;
 
-	/*
-	 * A VG that is not shared (a local VG) does not establish or use a
-	 * global mode: bootstrapping global mode 1 means no global lock exists
-	 * to take.  (The lvmlockd_global config setting applies to shared VGs.
-	 * Using global mode 2 for a local VG would require a PR key and
-	 * PR-capable devices for a VG that no other host uses.)
-	 */
-	if (!lockd_type) {
-		*global_mode = LOCKD_GLOBAL_MODE_1;
-		return 1;
-	}
-
 	config_mode = _lockd_config_global_mode(cmd);
 	if (config_mode < 0)
 		return 0;
@@ -657,6 +653,19 @@ int lockd_get_bootstrap_global_mode(struct cmd_context *cmd, const char *lock_ty
 		/* GM2 was not demanded (auto/full): fall back to GM1. */
 		*global_mode = LOCKD_GLOBAL_MODE_1;
 	}
+
+	/*
+	 * A VG that is not shared (a local VG) does not establish a global
+	 * mode on disk (no GM tag is written for it), so the mode selected
+	 * here only determines how the devices are protected while the VG
+	 * is being created.  A local VG may be created on shared devices,
+	 * so GM2 (PR on the devices) is used like any other vgcreate.
+	 * Without a PR key configured (local/pr_key or local/host_id), PR
+	 * cannot be used, so use GM1, which means no global lock is taken
+	 * (none exists to take with no shared VGs.)
+	 */
+	if (!lockd_type && !config_mode && !persist_key_available(cmd))
+		*global_mode = LOCKD_GLOBAL_MODE_1;
 
 	return 1;
 }
@@ -2598,11 +2607,19 @@ int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 	int scan_mode;
 	int global_mode;
 	int config_mode;
+	int assumed_gm2 = 0;
 
 	*held = GLOBAL_DEVS_NONE;
 
 	if (!_use_lvmlockd)
 		return 1;
+
+	/*
+	 * Get the Global Mode, GM1 or GM2.
+	 * GM determines if PR or GL should be used.
+	 * Get GM from existing shared VGs on disk,
+	 * or from lvm.conf settings.
+	 */
 
 	/*
 	 * The command's label scan has populated lvmcache with info
@@ -2614,36 +2631,89 @@ int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 
 	global_mode = scan_mode;
 
+	/*
+	 * Special case where vgcreate bootstraps a new global mode.
+	 * (from lockd_vgcreate_begin which passed it in cmd->global_devs)
+	 */
 	if (cmd->global_devs.mode) {
-		/* vgcreate already selected the mode (from the scan, or to bootstrap.) */
+		log_debug("lockd_global_devices_lock global_devs mode %d bootstrap %d",
+			  cmd->global_devs.mode, cmd->global_devs.bootstrap);
 		global_mode = cmd->global_devs.mode;
-	} else {
-		config_mode = _lockd_config_global_mode(cmd);
-		if (config_mode < 0)
-			return 0;
+		goto use_gm;
+	}
 
-		if (scan_mode == LOCKD_GLOBAL_MODE_0) {
-			/*
-			 * No shared VGs exist to establish the global mode
-			 * on disk, so the mode must come from lvm config.
-			 */
-			if (!config_mode) {
-				log_error("Cannot protect devices: no lvm config or shared VGs exist to determine the global mode.");
-				return 0;
-			}
-			if (config_mode == LOCKD_GLOBAL_MODE_1) {
-				/* GM1 uses the GL, which requires a shared VG. */
-				log_error("Cannot protect devices: global mode 1 requires a shared VG holding the global lock.");
-				return 0;
-			}
-			/* GM2 uses PR on the devs, which requires no shared VG. */
-			global_mode = config_mode;
-		} else if (config_mode && config_mode != scan_mode) {
-			log_error("Configured global mode %d conflicts with disk global mode %d.",
-				  config_mode, scan_mode);
+	/*
+	 * GM from config can be GM1, GM2, or auto.
+	 */
+	config_mode = _lockd_config_global_mode(cmd);
+	if (config_mode < 0)
+		return 0;
+
+	if (config_mode && (scan_mode != LOCKD_GLOBAL_MODE_0) && (config_mode != scan_mode)) {
+		log_error("Configured global mode %d conflicts with disk global mode %d.",
+			  config_mode, scan_mode);
+		return 0;
+	}
+
+	/*
+	 * GM1 or GM2 was found from existing shared VG state.
+	 */
+	if (scan_mode == LOCKD_GLOBAL_MODE_1)
+		goto use_gm;
+	if (scan_mode == LOCKD_GLOBAL_MODE_2)
+		goto use_gm;
+
+	/*
+	 * No shared VG state was found to establish GM.
+	 * (scan_mode == LOCKD_GLOBAL_MODE_0)
+	 * GM is determined from config settings.
+	 */
+
+	/*
+	 * GM1 config: uses GL, which only works with an existing shared VG.
+	 * No shared VG was found, so we cannot protect the global devs.
+	 * Either fail the command, or skip global dev protection.
+	 *
+	 * The GM1 config came from an explicit lvmlockd_global=global_mode_1,
+	 * or lvmlockd_global=global_mode_auto && persistent_reservations=none.
+	 *
+	 * If explicit lvmlockd_global=global_mode_1, then return an error,
+	 * and fail the command, because a GL does not exist to use.  (A new
+	 * shared VG must be created/bootstrapped to get a GL.)
+	 *
+	 * If lvmlockd_global=global_mode_auto && persistent_reservations=none,
+	 * then continue without global dev protection.
+	 */
+	if (config_mode == LOCKD_GLOBAL_MODE_1) {
+		if (lockd_global_mode_parse(cmd) == LOCKD_GLOBAL_MODE_1) {
+			log_error("Cannot protect devices: global mode 1 requires a shared VG holding the global lock.");
 			return 0;
 		}
+		log_warn("WARNING: persistent_reservations=none and no shared VG holds the global lock; device args are not protected between hosts.");
+		return 1;
 	}
+
+	/*
+	 * GM2 config: uses PR, which can work without a shared VG.
+	 */
+	if (config_mode == LOCKD_GLOBAL_MODE_2) {
+		global_mode = LOCKD_GLOBAL_MODE_2;
+		goto use_gm;
+	}
+
+	/*
+	 * global_mode_auto config: means the GM should be established
+	 * from the existing shared VGs, but no shared VGs were found.
+	 * So, assume GM2 which can try to use PR if possible (no GL
+	 * is possible since there is no shared VG to provide it.)
+	 * (This is consistent with vgcreate bootstrapping GM2 when
+	 * it finds no existing GM state from scanning.)
+	 */
+	global_mode = LOCKD_GLOBAL_MODE_2;
+	assumed_gm2 = 1;
+	goto use_gm;
+
+ use_gm:
 
 	/*
 	 * GM1: use GL1
@@ -2663,6 +2733,11 @@ int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 	 * GM2: use PR, and if that's not supported fall back to GL2.
 	 */
 	if (global_mode == LOCKD_GLOBAL_MODE_2) {
+		if (assumed_gm2 && !persist_key_available(cmd)) {
+			/* PR unavailable and no shared VGs exist for GL fallback. */
+			log_warn("WARNING: No pr_key or host_id configured; device args are not protected between hosts.");
+			return 1;
+		}
 		if (!persist_global_devices_lock(cmd, devs, &used_pr))
 			return 0;
 		if (used_pr) {
@@ -2671,9 +2746,14 @@ int lockd_global_devices_lock(struct cmd_context *cmd, struct dm_list *devs,
 		}
 		if (bootstrap)
 			return 1;
+		if (assumed_gm2) {
+			/* PR unavailable and no shared VGs exist for GL fallback. */
+			log_warn("WARNING: device args do not support persistent reservations; they are not protected between hosts.");
+			return 1;
+		}
 		if (scan_mode == LOCKD_GLOBAL_MODE_0) {
 			/* The GL2 fallback requires a shared VG holding the GL. */
-			log_error("Cannot protect devices: the devices do not support persistent reservations and no shared VG exists to hold the global lock.");
+			log_error("Cannot protect device args: they do not support PR, and no shared VG exists with the global lock.");
 			return 0;
 		}
 		if (!_lockd_get_global_lock_vgname(global_mode, global_type, gl_vgname, sizeof(gl_vgname)))

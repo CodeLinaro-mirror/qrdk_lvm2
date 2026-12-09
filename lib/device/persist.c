@@ -2585,6 +2585,23 @@ static int _get_global_pr_key(struct cmd_context *cmd, char *key_buf)
 }
 
 /*
+ * Whether a global PR key can be derived from lvm config (local/pr_key or
+ * local/host_id), i.e. whether _get_global_pr_key() would succeed.  Reads
+ * no devices and logs nothing; used to check if PR can be used before a
+ * global mode that uses PR is selected.
+ */
+int persist_key_available(struct cmd_context *cmd)
+{
+	char *local_key = (char *)find_config_tree_str(cmd, local_pr_key_CFG, NULL);
+	uint64_t key_val = 0;
+
+	if (local_key)
+		return _parse_prkey(local_key, &key_val);
+
+	return find_config_tree_int(cmd, local_host_id_CFG, NULL) != 0;
+}
+
+/*
  * lock_global_devs() is eventually followed by unlock_global_devs().
  * When lock_ acquired PR on the devs, then unlock_ releases the PR.
  *

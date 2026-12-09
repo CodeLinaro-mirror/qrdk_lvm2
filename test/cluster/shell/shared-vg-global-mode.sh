@@ -9,9 +9,11 @@
 #   mode 1, the first one holds the LOCKD_GLOBAL_LOCK_1 tag
 # - with the default persistent_reservations=auto, new VGs bootstrap
 #   global mode 2, the first one holds the LOCKD_GLOBAL_LOCK_2 tag
-# - with no shared VGs, global_mode_auto cannot determine a mode, an
-#   explicit lvmlockd_global=global_mode_2 protects dev args with PR,
-#   and global_mode_1 fails (no VG holds the global lock)
+# - with no shared VGs, global_mode_auto assumes global mode 2, so
+#   pvcreate/pvremove take and release the global PR, an explicit
+#   lvmlockd_global=global_mode_2 behaves the same, a dev that does not
+#   support PR cannot fall back to the GL (no shared VG holds it), and
+#   global_mode_1 fails (no VG holds the global lock)
 # - an explicit lvmlockd_global=global_mode_2 conflicts with VGs using
 #   global mode 1 on disk, and persistent_reservations=none conflicts
 #   with VGs using global mode 2 on disk
@@ -36,13 +38,13 @@ fi
 echo "== Test 0: global mode from config with no shared VGs =="
 
 # With no shared VGs, the global mode cannot be taken from disk.  The
-# default global_mode_auto cannot determine a mode (the mode is chosen
-# when the first shared VG is created), so pvcreate fails.  An explicit
-# lvmlockd_global=global_mode_2 protects the devs with PR, which requires
-# no shared VG.  global_mode_1 requires a shared VG to hold the GL.
-
-node1 "not pvcreate -y $dev1 2>&1" > out
-grep -q "no lvm config or shared VGs exist to determine the global mode" out
+# default global_mode_auto assumes global mode 2, so pvcreate/pvremove
+# take and release the global PR.  An explicit
+# lvmlockd_global=global_mode_2 protects the devs with PR the same way.
+# A dev that does not support PR cannot fall back to the GL with no
+# shared VG to hold it.  global_mode_1 requires a shared VG to hold the
+# GL.  With persistent_reservations=none, PR is not used, so pvcreate
+# continues without global protection.
 
 # node1's global PR key is derived from its host_id
 HOSTID=$(node1 "lvmconfig --mergedconfig local/host_id" | sed 's/^host_id=//')
@@ -52,17 +54,34 @@ if [ -z "$HOSTID" ]; then
 fi
 GLOBAL_KEY=$(printf '0x100000000000%04x' "$HOSTID")
 
-node1 "printf 'global {\n\tlvmlockd_global = [\"global_mode_2\"]\n}\n' >> /etc/lvm/lvm.conf"
-node1 "lvmconfig --mergedconfig global/lvmlockd_global | grep -q global_mode_2"
+# lvm runs lvmpersist with --quiet, so results are only printed to
+# syslog: check that the global PR was taken and released there.
+check_syslog() {
+    node1 "journalctl --no-pager -n 100 | grep -q \"$1\"" || {
+        echo "ERROR: lvmpersist result not found in journal: $1"
+        exit 1
+    }
+}
 
 # pvcreate/pvremove take and release the global PR
 node1 "pvcreate -y $dev1 2>&1" > out
-grep -q "started.*with key $GLOBAL_KEY" out
+check_syslog "lvmpersist: started.*with key $GLOBAL_KEY"
 node1 pvs $dev1
 node1 "lvmpersist read-keys --device $dev1 | grep -q 'keys: none'"
 
 node1 "pvremove -y $dev1 2>&1" > out
-grep -q "stopped.*with key $GLOBAL_KEY" out
+check_syslog "lvmpersist: stopped.*with key $GLOBAL_KEY"
+node1 not pvs $dev1
+
+# an explicit lvmlockd_global=global_mode_2 protects dev args the same way
+node1 "printf 'global {\n\tlvmlockd_global = [\"global_mode_2\"]\n}\n' >> /etc/lvm/lvm.conf"
+node1 "lvmconfig --mergedconfig global/lvmlockd_global | grep -q global_mode_2"
+
+node1 "pvcreate -y $dev1 2>&1" > out
+node1 pvs $dev1
+node1 "lvmpersist read-keys --device $dev1 | grep -q 'keys: none'"
+
+node1 "pvremove -y $dev1 2>&1" > out
 node1 not pvs $dev1
 
 # a dev that does not support PR cannot fall back to the GL with no
@@ -73,7 +92,7 @@ LOOP=$(node1 "losetup -f --show /tmp/gm0-nonpr.img" | tail -1)
 node1 udevadm settle
 
 node1 "not pvcreate -y --config 'devices { use_devicesfile = 0 }' $LOOP 2>&1" > out
-grep -q "do not support persistent reservations and no shared VG exists" out
+grep -q "do not support PR, and no shared VG exists with the global lock" out
 
 node1 "losetup -d $LOOP"
 node1 "rm -f /tmp/gm0-nonpr.img"
@@ -84,6 +103,26 @@ node1 "not pvcreate -y $dev1 2>&1" > out
 grep -q "global mode 1 requires a shared VG" out
 
 node1 "sed -i -e '/lvmlockd_global = /d' /etc/lvm/lvm.conf"
+
+# with persistent_reservations=none and no shared VGs, PR is not used
+# and no GL exists: pvcreate continues without global protection
+node1 "printf 'global {\n\tpersistent_reservations = none\n}\n' >> /etc/lvm/lvm.conf"
+node1 "pvcreate -y $dev1 2>&1" > out
+grep -q "persistent_reservations=none and no shared VG holds the global lock" out
+node1 pvremove -y $dev1
+node1 "sed -i -e '/persistent_reservations = none/d' /etc/lvm/lvm.conf"
+
+# with global_mode_auto, a dev that does not support PR is used without
+# global protection, with a warning
+node1 "truncate -s 128m /tmp/gm0-nonpr.img"
+LOOP=$(node1 "losetup -f --show /tmp/gm0-nonpr.img" | tail -1)
+node1 udevadm settle
+
+node1 "pvcreate -y --config 'devices { use_devicesfile = 0 }' $LOOP 2>&1" > out
+grep -q "device args do not support persistent reservations; they are not protected between hosts" out
+
+node1 "losetup -d $LOOP"
+node1 "rm -f /tmp/gm0-nonpr.img"
 # has_tag <vg> <tag>: the lvmlock LV of the VG has the tag
 has_tag() {
     noden 1 "lvs -a --noheadings -o lv_tags $1/lvmlock" > out

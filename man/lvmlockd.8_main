@@ -650,11 +650,14 @@ lvmlockd (versions without a configurable Global Mode.)
 .B global_mode_auto
 .br
 LVM commands choose mode 1 or 2 according to existing state found from
-shared VGs on disk.  Shared VGs include metadata indicating the global
-mode that has been previously used.  When no shared VGs are seen, mode 2
-is used for lock type sanlock if PR is permitted in the
-persistent_reservations config setting, otherwise mode 1 is used.
-Shared VGs with no global mode metadata are considered mode 1.
+shared VGs on disk.  Existing state: shared VGs include metadata indicating
+the global mode that has been previously used.  No existing state: when no
+shared VGs are visible, then global mode 2 is used if lvm config settings
+permit PR usage (see settings persistent_reservations, pr_key/host_id),
+and devices support PR.  If PR usage is not permitted, or the devices do
+not support PR, commands that change devices not in a VG (e.g. pvcreate)
+continue without global device protection, and print a warning.
+(Older shared VGs with no global mode metadata are considered mode 1.)
 .P
 Changing the global mode on a shared VG is done with the command:
 .br
