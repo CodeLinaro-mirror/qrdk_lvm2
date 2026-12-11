@@ -4421,6 +4421,7 @@ static int _alloc_rh_selection(struct dm_report *rh)
 		log_error("Failed to allocate report selection structure.");
 		if (rh->selection)
 			dm_pool_free(rh->mem, rh->selection);
+		rh->selection = NULL;
 		return 0;
 	}
 
@@ -4441,7 +4442,8 @@ static int _report_set_selection(struct dm_report *rh, const char *selection, in
 		rh->selection->selection_root = NULL;
 	} else {
 		if (!_alloc_rh_selection(rh))
-			goto_bad;
+			/* rh->selection is still NULL, nothing to release at bad: */
+			return_0;
 	}
 
 	if (!selection || !selection[0] || !strcasecmp(selection, SPECIAL_SELECTION_ALL))
