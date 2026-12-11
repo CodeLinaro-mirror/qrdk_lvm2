@@ -525,7 +525,7 @@ static int _preparse_fuzzy_time(const char *s, struct time_info *info)
 
 	if (!(list = dm_pool_alloc(info->mem, sizeof(struct dm_list)))) {
 		log_error("_preparse_fuzzy_time: dm_pool_alloc failed");
-		goto out;
+		return 0;
 	}
 	dm_list_init(list);
 	s = _skip_space(s);
@@ -570,7 +570,6 @@ static int _preparse_fuzzy_time(const char *s, struct time_info *info)
 		s = _skip_space(s);
 	}
 
-	info->ti_list = list;
 	r = 1;
 out:
 	if (!(r && fuzzy)) {
@@ -578,6 +577,7 @@ out:
 		return 0;
 	}
 
+	info->ti_list = list;
 	return 1;
 }
 
