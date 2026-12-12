@@ -38,9 +38,9 @@
 /*
  * format_t10_id() can emit two bytes in one loop iteration (underscore +
  * character) after a single _id_output_full() check; one reserved byte
- * absorbs that extra write.  The second ensures the byte just past the last
- * written position is never touched, so callers that pre-zero their buffer
- * get a NUL-terminated result without the formatters writing one explicitly.
+ * absorbs that extra write and the second keeps room for the NUL terminator
+ * that both formatters append, so out is NUL-terminated whenever out_bytes is
+ * non-zero.
  */
 #define VPD_ID_RESERVED_BYTES	2
 
@@ -59,9 +59,9 @@ static bool _id_output_full(size_t out_bytes, unsigned j)
  * Replace each space with underscore.
  * Skip quotes, non-ascii, non-printable.
  */
-int format_general_id(const char *in, size_t in_bytes, unsigned char *out, size_t out_bytes)
+int format_general_id(const unsigned char *in, size_t in_bytes, char *out, size_t out_bytes)
 {
-	const char *end, *nul;
+	const unsigned char *nul;
 	size_t end_bytes;
 	int retlen = 0;
 	unsigned j = 0;
@@ -70,14 +70,8 @@ int format_general_id(const char *in, size_t in_bytes, unsigned char *out, size_
 	nul = memchr(in, '\0', in_bytes);
 	end_bytes = nul ? (size_t) (nul - in) : in_bytes;
 
-	if (!end_bytes)
-		return 0;
-
-	end = in + end_bytes - 1;
-	while ((end > in) && (*end == ' ')) {
-		end--;
+	while (end_bytes && (in[end_bytes - 1] == ' '))
 		end_bytes--;
-	}
 
 	for (i = 0; i < end_bytes; i++) {
 		if (_id_output_full(out_bytes, j))
@@ -98,6 +92,8 @@ int format_general_id(const char *in, size_t in_bytes, unsigned char *out, size_
 			out[j++] = in[i];
 		retlen++;
 	}
+	if (out_bytes)
+		out[j] = '\0';
 	return retlen;
 }
 
@@ -107,7 +103,7 @@ int format_general_id(const char *in, size_t in_bytes, unsigned char *out, size_
  * Replace series of spaces with a single _.
  * Skip quotes, non-ascii, non-printable.
  */
-int format_t10_id(const unsigned char *in, size_t in_bytes, unsigned char *out, size_t out_bytes)
+int format_t10_id(const unsigned char *in, size_t in_bytes, char *out, size_t out_bytes)
 {
 	int in_space = 0;
 	int retlen = 0;
@@ -142,17 +138,19 @@ int format_t10_id(const unsigned char *in, size_t in_bytes, unsigned char *out, 
 		out[j++] = in[i];
 		retlen++;
 	}
+	if (out_bytes)
+		out[j] = '\0';
 	return retlen;
 }
 
-static int _to_hex(const unsigned char *in, int in_bytes, unsigned char *out, int out_bytes)
+static int _to_hex(const unsigned char *in, int in_bytes, char *out, int out_bytes)
 {
 	int off = 0;
 	int num;
 	int i;
 
 	for (i = 0; i < in_bytes; i++) {
-		num = sprintf((char *)out + off, "%02x", in[i]);
+		num = sprintf(out + off, "%02x", in[i]);
 		if (num < 0)
 			break;
 		off += num;
@@ -190,7 +188,7 @@ static int _parse_hex_id(const char *prefix, int scsi_type,
 			  struct dm_list *ids)
 {
 	char id[ID_BUFSIZE];
-	unsigned char tmp_str[ID_BUFSIZE];
+	char tmp_str[ID_BUFSIZE];
 	unsigned i;
 	int id_size;
 
@@ -214,7 +212,7 @@ static int _parse_hex_id(const char *prefix, int scsi_type,
 int parse_vpd_ids(const unsigned char *vpd_data, int vpd_datalen, struct dm_list *ids)
 {
 	char id[ID_BUFSIZE];
-	unsigned char tmp_str[ID_BUFSIZE];
+	char tmp_str[ID_BUFSIZE];
 	const unsigned char *d, *cur_id_str;
 	const unsigned char *vpd_end = vpd_data + vpd_datalen;
 	int id_size = VPD_NO_ID;

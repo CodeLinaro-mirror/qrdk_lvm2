@@ -770,9 +770,9 @@ int dev_read_sys_wwid(struct cmd_context *cmd, struct device *dev,
 	 * replaced by a single underscore.
 	 */
 	if (is_t10)
-		format_t10_id((const unsigned char *)buf, sizeof(buf), (unsigned char *)outbuf, outbufsize);
+		format_t10_id((const unsigned char *)buf, sizeof(buf), outbuf, outbufsize);
 	else
-		format_general_id((const char *)buf, sizeof(buf), (unsigned char *)outbuf, outbufsize);
+		format_general_id((const unsigned char *)buf, sizeof(buf), outbuf, outbufsize);
 
 	/* We don't currently add the sysfs wwid to dev->wwids for nvme, it's not needed. */
 	if (dev_is_nvme(dev))
@@ -804,7 +804,7 @@ static int _dev_read_sys_serial(struct cmd_context *cmd, struct device *dev,
 
 	read_sys_block(cmd, dev, "device/serial", buf, sizeof(buf));
 	if (buf[0]) {
-		format_general_id((const char *)buf, sizeof(buf), (unsigned char *)outbuf, outbufsize);
+		format_general_id((const unsigned char *)buf, sizeof(buf), outbuf, outbufsize);
 		if (outbuf[0])
 			return 1;
 	}
@@ -848,7 +848,7 @@ static int _dev_read_sys_serial(struct cmd_context *cmd, struct device *dev,
 		if (ret && !buf[0])
 			ret = 0;
 		if (ret) {
-			format_general_id((const char *)buf, sizeof(buf), (unsigned char *)outbuf, outbufsize);
+			format_general_id((const unsigned char *)buf, sizeof(buf), outbuf, outbufsize);
 			if (outbuf[0])
 				return 1;
 		}
