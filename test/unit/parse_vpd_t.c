@@ -34,7 +34,7 @@
  * format_general_id / format_t10_id
  *-----------------------------------------------------------------*/
 
-static void _assert_str(unsigned char *out, unsigned len, const char *expected)
+static void _assert_str(const char *out, unsigned len, const char *expected)
 {
 	size_t elen = strlen(expected);
 
@@ -43,103 +43,124 @@ static void _assert_str(unsigned char *out, unsigned len, const char *expected)
 }
 
 /*
- * format_general_id takes const char *; format_t10_id takes const unsigned char *.
- * Wrap general_id so both formatters share the same function-pointer type.
+ * Shared function-pointer type for the formatters: byte array in, string out.
  */
 typedef int (*fmt_fn_t)(const unsigned char *in, size_t in_bytes,
-			unsigned char *out, size_t out_bytes);
-
-static int _format_general_id_uchar(const unsigned char *in, size_t in_bytes,
-				    unsigned char *out, size_t out_bytes)
-{
-	return format_general_id((const char *) in, in_bytes, out, out_bytes);
-}
+			char *out, size_t out_bytes);
 
 /*
- * Assert that fn returns 0 and leaves out untouched when out_bytes is at or
- * below the two-byte reserved margin (checked for out_bytes 2, 1, and 0).
+ * Assert that fn returns 0 for buffers too small to hold anything but the
+ * terminator: out_bytes 0 is left untouched, out_bytes 1 and 2 hold an empty
+ * string because the two-byte margin covers the space+character emit.
  */
-static void _assert_below_margin_writes_nothing(fmt_fn_t fn,
-						const unsigned char *in,
-						size_t in_bytes)
+static void _assert_small_out_bytes(fmt_fn_t fn,
+				    const unsigned char *in,
+				    size_t in_bytes)
 {
-	static const size_t small[] = { 2, 1, 0 };
-	unsigned char out[32];
+	static const size_t small[] = { 1, 2 };
+	char out[32];
 	unsigned i;
 
+	/* a zero size buffer must not be touched */
+	memset(out, 'x', sizeof(out));
+	T_ASSERT_EQUAL(fn(in, in_bytes, out, 0), 0);
+	T_ASSERT_EQUAL(out[0], 'x');
+
+	/* 1 and 2 byte buffers hold only the terminator */
 	for (i = 0; i < DM_ARRAY_SIZE(small); i++) {
 		memset(out, 'x', sizeof(out));
 		T_ASSERT_EQUAL(fn(in, in_bytes, out, small[i]), 0);
-		T_ASSERT_EQUAL(out[0], 'x');
+		T_ASSERT_EQUAL(out[0], '\0');
+		T_ASSERT_EQUAL(out[1], 'x');
 	}
 }
 
 static void test_general_id_empty(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 
-	T_ASSERT_EQUAL(format_general_id("", 0, out, sizeof(out)), 0);
-	T_ASSERT_EQUAL(format_general_id("     ", 5, out, sizeof(out)), 0);
+	/* an empty input still leaves a NUL-terminated empty string */
+	memset(out, 'x', sizeof(out));
+	T_ASSERT_EQUAL(format_general_id((const unsigned char *) "", 0,
+					 out, sizeof(out)), 0);
+	T_ASSERT_EQUAL(out[0], '\0');
+
+	memset(out, 'x', sizeof(out));
+	T_ASSERT_EQUAL(format_general_id((const unsigned char *) "     ", 5,
+					 out, sizeof(out)), 0);
+	T_ASSERT_EQUAL(out[0], '\0');
+
+	/* a leading NUL is treated like an empty input */
+	memset(out, 'x', sizeof(out));
+	T_ASSERT_EQUAL(format_general_id((const unsigned char *) "\0ABC", 4,
+					 out, sizeof(out)), 0);
+	T_ASSERT_EQUAL(out[0], '\0');
 }
 
 static void test_general_id_trim(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 
-	_assert_str(out, format_general_id("  ACME  ", 8, out, sizeof(out)), "ACME");
-	_assert_str(out, format_general_id("ACME", 4, out, sizeof(out)), "ACME");
-	_assert_str(out, format_general_id("  ACME CORP  ", 13, out, sizeof(out)), "ACME_CORP");
+	_assert_str(out, format_general_id((const unsigned char *) "  ACME  ", 8,
+					   out, sizeof(out)), "ACME");
+	_assert_str(out, format_general_id((const unsigned char *) "ACME", 4,
+					   out, sizeof(out)), "ACME");
+	_assert_str(out, format_general_id((const unsigned char *) "  ACME CORP  ", 13,
+					   out, sizeof(out)), "ACME_CORP");
 }
 
 static void test_general_id_spaces(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 
 	/* each space becomes an underscore, unlike format_t10_id */
-	_assert_str(out, format_general_id("ACME  CORP", 10, out, sizeof(out)), "ACME__CORP");
+	_assert_str(out, format_general_id((const unsigned char *) "ACME  CORP", 10,
+					   out, sizeof(out)), "ACME__CORP");
 }
 
 static void test_general_id_filter(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 	const char *in = "\"\x01\x80" "ACME" "\n" "\"" " CORP";
 
 	/* quotes, non-ascii and non-printable characters are dropped */
-	_assert_str(out, format_general_id(in, strlen(in), out, sizeof(out)), "ACME_CORP");
+	_assert_str(out, format_general_id((const unsigned char *) in, strlen(in),
+					   out, sizeof(out)), "ACME_CORP");
 }
 
 static void test_general_id_truncate(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 
-	/* out_bytes - 2 characters fit, no NUL is written */
+	/* out_bytes - 2 characters fit, then the NUL terminator */
 	memset(out, 'x', sizeof(out));
-	T_ASSERT_EQUAL(format_general_id("ABCDEFG", 7, out, 5), 3);
+	T_ASSERT_EQUAL(format_general_id((const unsigned char *) "ABCDEFG", 7, out, 5), 3);
 	_assert_str(out, 3, "ABC");
 
 	memset(out, 'x', sizeof(out));
-	T_ASSERT_EQUAL(format_general_id("ABCDEFG", 7, out, 6), 4);
+	T_ASSERT_EQUAL(format_general_id((const unsigned char *) "ABCDEFG", 7, out, 6), 4);
 	_assert_str(out, 4, "ABCD");
 
-	/* the two reserved bytes are left untouched */
-	T_ASSERT_EQUAL(out[4], 'x');
+	/* last usable byte holds the NUL, the byte past it is untouched */
+	T_ASSERT_EQUAL(out[4], '\0');
 	T_ASSERT_EQUAL(out[5], 'x');
 
-	/* out_bytes smaller than the two reserved bytes must write nothing */
-	_assert_below_margin_writes_nothing(_format_general_id_uchar,
-					    (const unsigned char *) "AB", 2);
+	/* tiny buffers hold only the terminator, or nothing at size 0 */
+	_assert_small_out_bytes(format_general_id,
+				(const unsigned char *) "AB", 2);
 }
 
 static void test_general_id_in_bytes(void *fixture)
 {
-	unsigned char out[32];
-	const char *in = "ABCDEF";
+	char out[32];
+	const unsigned char *in = (const unsigned char *) "ABCDEF";
 
 	/* the input ends at in_bytes, not at the NUL */
 	_assert_str(out, format_general_id(in, 3, out, sizeof(out)), "ABC");
 
 	/* trailing spaces before the in_bytes limit are trimmed */
-	_assert_str(out, format_general_id("ACME  TAIL", 6, out, sizeof(out)), "ACME");
+	_assert_str(out, format_general_id((const unsigned char *) "ACME  TAIL", 6,
+					   out, sizeof(out)), "ACME");
 
 	/* an in_bytes of zero produces no output */
 	T_ASSERT_EQUAL(format_general_id(in, 0, out, sizeof(out)), 0);
@@ -147,21 +168,22 @@ static void test_general_id_in_bytes(void *fixture)
 
 static void test_general_id_nul(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 	unsigned char embedded[] = { 'A', 'B', 0, 'C', 'D', 0 };
 	char padded[8] = "ACME";
 
 	/* the first NUL ends the input even when in_bytes extends past it */
-	_assert_str(out, format_general_id((const char *) embedded, sizeof(embedded),
+	_assert_str(out, format_general_id(embedded, sizeof(embedded),
 					   out, sizeof(out)), "AB");
 
 	/* the zero padded buffer that sysfs readers hand in ends at its NUL */
-	_assert_str(out, format_general_id(padded, sizeof(padded), out, sizeof(out)), "ACME");
+	_assert_str(out, format_general_id((const unsigned char *) padded, sizeof(padded),
+					   out, sizeof(out)), "ACME");
 }
 
 static void test_t10_id_trim(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 	unsigned char in[16];
 
 	/* fields are fixed length and space padded, not NUL terminated */
@@ -176,7 +198,7 @@ static void test_t10_id_trim(void *fixture)
 
 static void test_t10_id_spaces(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 
 	/* a series of spaces collapses to a single underscore */
 	_assert_str(out, format_t10_id((unsigned char *) "ACME   CORP", 11, out, sizeof(out)),
@@ -191,7 +213,7 @@ static void test_t10_id_spaces(void *fixture)
 
 static void test_t10_id_filter(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 	unsigned char in[] = { 0x01, 'A', 0x80, '"', 'B', '\n', ' ' , 'C' };
 
 	_assert_str(out, format_t10_id(in, sizeof(in), out, sizeof(out)), "AB_C");
@@ -199,7 +221,7 @@ static void test_t10_id_filter(void *fixture)
 
 static void test_t10_id_nul_and_truncate(void *fixture)
 {
-	unsigned char out[32];
+	char out[32];
 	unsigned char in[] = { 'A', 0, 'B', 'C' };
 
 	/* parsing stops at an embedded NUL, at in_bytes characters */
@@ -214,9 +236,9 @@ static void test_t10_id_nul_and_truncate(void *fixture)
 	T_ASSERT_EQUAL(format_t10_id((unsigned char *) "A BCDEFG", 8, out, 4), 3);
 	_assert_str(out, 3, "A_B");
 
-	/* out_bytes smaller than the two reserved bytes must write nothing */
-	_assert_below_margin_writes_nothing(format_t10_id,
-					    (const unsigned char *) "AB", 2);
+	/* tiny buffers hold only the terminator, or nothing at size 0 */
+	_assert_small_out_bytes(format_t10_id,
+				(const unsigned char *) "AB", 2);
 }
 
 /*-----------------------------------------------------------------
@@ -395,6 +417,7 @@ static void _check_page(struct vpd_page *p, const char *const *expected,
 static void test_vpd_ids_empty(void *fixture)
 {
 	struct vpd_page p;
+	static const char *const expected[] = { "t10.ACME:1" };
 
 	_page_init(&p);
 	_check_page(&p, NULL, 0, -1);
@@ -402,6 +425,12 @@ static void test_vpd_ids_empty(void *fixture)
 	/* descriptors whose type is not handled are skipped */
 	_page_add(&p, 0x4, (const unsigned char *) "IGNORED!", 8);
 	_check_page(&p, NULL, 0, -1);
+
+	/* and one after a valid id does not inherit the size of that id */
+	_page_init(&p);
+	_page_add_t10(&p, "ACME");
+	_page_add(&p, 0x5, (const unsigned char *) "IGNORED!", 8);
+	_check_page(&p, expected, 1, -1);
 }
 
 static void test_vpd_ids_zero_len(void *fixture)
@@ -422,6 +451,12 @@ static void test_vpd_ids_zero_len(void *fixture)
 	_page_add(&p, 0x1, (const unsigned char *) "", 0);
 	_page_add_t10(&p, "ACME");
 	_check_page(&p, expected, 1, (int) strlen("t10.ACME"));
+
+	/* but one after a valid id does not inherit the size of that id */
+	_page_init(&p);
+	_page_add_t10(&p, "ACME");
+	_page_add(&p, 0x1, (const unsigned char *) "", 0);
+	_check_page(&p, expected, 1, -1);
 }
 
 static void test_vpd_ids_t10(void *fixture)
