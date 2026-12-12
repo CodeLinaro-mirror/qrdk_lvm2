@@ -61,20 +61,12 @@ CLEAN_TARGETS += $(UNIT_DEPENDS) $(UNIT_OBJECTS) \
 lib/liblvm-internal.a: lib
 libdaemon/client/libdaemonclient.a: libdaemon
 
-# toolcontext.h requires the generated cmds.h.
-test/unit/dev_cache_t.o: | include
-test/unit/config_cascade_t.o: | include
-
-# command_opts_t.c includes tools/command_opts.h (which includes command.h)
-# and so reaches the generated tools/command-count.h (and cmds.h via the
-# tools -> lib -> include chain); both are produced only by the
-# tools/include builds.
-test/unit/command_opts_t.o: | tools
-
-# command_intern_t.c textually includes tools/command.c, which needs the
-# generated cmds.h and command-lines-input.h (and the tracked commands.h),
-# so the generated headers must exist before this object is compiled.
-test/unit/command_intern_t.o: | tools
+# Generated headers reach unit tests: cmds.h through toolcontext.h, and
+# command-count.h/command-lines-input.h through command_opts_t.c and
+# command_intern_t.c (which textually includes tools/command.c).  The
+# tools build produces them all, with include/ built first, so one
+# order-only dependency on tools covers every object.
+$(UNIT_OBJECTS): | tools
 
 # out-of-tree: command-count.h is generated under top_builddir/tools
 INCLUDES += -I$(top_builddir)/tools
