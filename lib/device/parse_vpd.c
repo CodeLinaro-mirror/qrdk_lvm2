@@ -199,11 +199,9 @@ static int _parse_hex_id(const char *prefix, int scsi_type,
 			continue;
 		memset(tmp_str, 0, sizeof(tmp_str));
 		_to_hex(cur_id_str, (int)cur_id_size, tmp_str, ID_BUFSIZE);
-		id_size = snprintf(id, ID_BUFSIZE, "%s%s", prefix, tmp_str);
+		id_size = dm_snprintf(id, ID_BUFSIZE, "%s%s", prefix, tmp_str);
 		if (id_size < 0)
 			return VPD_NO_ID;
-		if (id_size >= ID_BUFSIZE)
-			id_size = ID_BUFSIZE - 1;
 		dev_add_scsi_wwid(id, scsi_type, ids);
 		return id_size;
 	}
@@ -240,11 +238,9 @@ int parse_vpd_ids(const unsigned char *vpd_data, int vpd_datalen, struct dm_list
 			/* T10 Vendor ID */
 			cur_id_str = d + 4;
 			format_t10_id(cur_id_str, cur_id_size, tmp_str, sizeof(tmp_str));
-			id_size = snprintf(id, ID_BUFSIZE, "t10.%s", tmp_str);
+			id_size = dm_snprintf(id, ID_BUFSIZE, "t10.%s", tmp_str);
 			if (id_size < 0)
 				break;
-			if (id_size >= ID_BUFSIZE)
-				id_size = ID_BUFSIZE - 1;
 			dev_add_scsi_wwid(id, 1, ids);
 			break;
 		case 0x2:
