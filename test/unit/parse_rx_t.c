@@ -163,6 +163,49 @@ static void test_parse_dump(void *fixture)
 	T_ASSERT(strstr(buf, "|") != NULL);
 }
 
+/*
+ * '(' * n around a single character, closed by n ')', with 'head' emitted
+ * before the groups so a failing tail can follow an already parsed term.
+ */
+static void _nested_pattern(char *buf, size_t size, const char *head,
+			    unsigned n)
+{
+	size_t len = 0;
+	unsigned i;
+
+	while (*head && (len < size - 1))
+		buf[len++] = *head++;
+
+	for (i = 0; i < n && (len < size - 1); i++)
+		buf[len++] = '(';
+
+	if (len < size - 1)
+		buf[len++] = 'a';
+
+	for (i = 0; i < n && (len < size - 1); i++)
+		buf[len++] = ')';
+
+	buf[len] = '\0';
+}
+
+static void test_group_depth(void *fixture)
+{
+	struct dm_pool *mem = fixture;
+	char pattern[2 * (MAX_GROUP_DEPTH + 1) + 4];
+
+	/* The last accepted level parses. */
+	_nested_pattern(pattern, sizeof(pattern), "", MAX_GROUP_DEPTH);
+	T_ASSERT(rx_parse_str(mem, pattern));
+
+	/* One level more is refused. */
+	_nested_pattern(pattern, sizeof(pattern), "", MAX_GROUP_DEPTH + 1);
+	T_ASSERT(!rx_parse_str(mem, pattern));
+
+	/* A refused tail must not leave the part parsed before it. */
+	_nested_pattern(pattern, sizeof(pattern), "a", MAX_GROUP_DEPTH + 1);
+	T_ASSERT(!rx_parse_str(mem, pattern));
+}
+
 #define T(path, desc, fn) register_test(ts, "/base/regex/" path, desc, fn)
 
 void parse_rx_tests(struct dm_list *all_tests)
@@ -174,6 +217,8 @@ void parse_rx_tests(struct dm_list *all_tests)
 	}
 
 	T("parse-dump", "dump the parsed regular expression tree", test_parse_dump);
+	T("group-depth", "nesting depth of '(' groups is limited",
+	  test_group_depth);
 
 	dm_list_add(all_tests, &ts->list);
 }

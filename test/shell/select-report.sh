@@ -246,4 +246,23 @@ sel lv '(lv_name=vol1 && lv_size=8m) && vg_tags=vg_tag2' vol1
 # negation of clause grouped by ( )
 sel lv '!(lv_name=vol1 || lv_name=vol2)' abc xyz orig snap
 
+######################################
+# LIMITS OF NESTING AND REGEX LENGTH #
+######################################
+# 128 levels of nested parentheses are accepted, one more is not
+deep="lv_name=vol1"
+for i in $(seq 128); do
+	deep="($deep)"
+done
+sel lv "$deep" vol1
+
+deep="($deep)"
+not lvs --noheadings -o lv_name --select "$deep" 2>"$ERR_LOG_FILE"
+grep "more than 128 levels of nested parentheses" "$ERR_LOG_FILE" >/dev/null
+
+# a selection regex over 4KiB is refused instead of being compiled
+long=$(printf 'a%.0s' $(seq 4200))
+not lvs --noheadings -o lv_name --select "lv_name=~\"$long\"" 2>"$ERR_LOG_FILE"
+grep "Regular expression in selection is too long" "$ERR_LOG_FILE" >/dev/null
+
 vgremove -ff $vg1 $vg2 $vg3
