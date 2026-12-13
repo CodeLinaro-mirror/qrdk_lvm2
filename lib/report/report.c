@@ -2071,6 +2071,11 @@ static int _find_ancestors(struct _str_list_append_baton *ancestors,
 	struct lv_segment *seg;
 	void *orig_p = glv.live;
 	const char *ancestor_str;
+	/*
+	 * NAME_LEN is the DM device name limit and holds the VG name, the
+	 * separator and the LV name together (vg_validate()), so the longest
+	 * possible LV name plus the historical prefix still fits here.
+	 */
 	char buf[NAME_LEN];
 
 	if (glv.is_historical) {
@@ -2164,6 +2169,11 @@ static int _find_descendants(struct _str_list_append_baton *descendants,
 	struct glv_list *glvl;
 	struct dm_list *list;
 	const char *descendant_str;
+	/*
+	 * NAME_LEN is the DM device name limit and holds the VG name, the
+	 * separator and the LV name together (vg_validate()), so the longest
+	 * possible LV name plus the historical prefix still fits here.
+	 */
 	char buf[NAME_LEN];
 
 	if (glv.is_historical) {
