@@ -1666,6 +1666,8 @@ struct dm_tree_node;
 struct dm_tree *dm_tree_create(void);
 void dm_tree_free(struct dm_tree *dtree);
 
+struct dm_pool *dm_tree_memory(struct dm_tree_node *dnode);
+
 /*
  * List of suffixes to be ignored when matching uuids against existing devices.
  */

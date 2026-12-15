@@ -419,6 +419,16 @@ void dm_tree_free(struct dm_tree *dtree)
 	dm_pool_destroy(dtree->mem);
 }
 
+/*
+ * Return the tree's memory pool.  Everything allocated from it lives
+ * as long as the tree and is freed with it, so it is the right place
+ * for data attached to a node callback.
+ */
+struct dm_pool *dm_tree_memory(struct dm_tree_node *dnode)
+{
+	return dnode->dtree->mem;
+}
+
 void dm_tree_set_cookie(struct dm_tree_node *node, uint32_t cookie)
 {
 	node->dtree->cookie = cookie;
