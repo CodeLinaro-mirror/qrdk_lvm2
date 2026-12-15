@@ -1294,6 +1294,7 @@ static int _create_concise(const struct command *cmd, int argc, char **argv)
 	char *c, *n;
 	char *fields[5] = { NULL };	/* name,uuid,minor,flags,table */
 	int f = 0;
+	int r = 0;
 
 	if (_switches[TABLE_ARG] || _switches[MINOR_ARG] || _switches[UUID_ARG] ||
 	    _switches[NOTABLE_ARG] || _switches[INACTIVE_ARG]){
@@ -1424,13 +1425,13 @@ static int _create_concise(const struct command *cmd, int argc, char **argv)
 		goto out;
 	}
 
-	return 1;
-
+	r = 1;
 out:
+	/* A spec given in argv[] is not ours; the stdin buffer is. */
 	if (!argc)
 		free(concise_format);
 
-	return 0;
+	return r;
 }
 
 static int _create(CMD_ARGS)
