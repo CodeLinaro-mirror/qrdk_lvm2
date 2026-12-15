@@ -2563,7 +2563,6 @@ static int _add_missing_devs_to_clean_tree(struct dev_manager *dm,
 }
 
 struct pool_cb_data {
-	struct dev_manager *dm;
 	const struct logical_volume *pool_lv;
 
 	int skip_zero;  /* to skip zeroed device header (check first 64B) */
@@ -2638,13 +2637,13 @@ static int _pool_callback(struct dm_tree_node *node,
 		return 1;
 
 	if (lv_is_cache_vol(pool_lv)) {
-		if (!(mpath = lv_dmpath_suffix_dup(data->dm->mem, pool_lv, "-cmeta"))) {
+		if (!(mpath = lv_dmpath_suffix_dup(dm_tree_memory(node), pool_lv, "-cmeta"))) {
 			log_error("Failed to build device path for checking cachevol metadata %s.",
 			  	 display_lvname(pool_lv));
 			return 0;
 		}
 	} else {
-		if (!(mpath = lv_dmpath_dup(data->dm->mem, mlv))) {
+		if (!(mpath = lv_dmpath_dup(dm_tree_memory(node), mlv))) {
 			log_error("Failed to build device path for checking pool metadata %s.",
 			  	 display_lvname(mlv));
 			return 0;
@@ -2747,12 +2746,10 @@ static int _pool_register_callback(struct dev_manager *dm,
 		return 1;
 	}
 
-	if (!(data = dm_pool_zalloc(dm->mem, sizeof(*data)))) {
+	if (!(data = dm_pool_zalloc(dm_tree_memory(node), sizeof(*data)))) {
 		log_error("Failed to allocate path for callback.");
 		return 0;
 	}
-
-	data->dm = dm;
 
 	if (lv_is_thin_pool(lv)) {
 		data->pool_lv = lv;
