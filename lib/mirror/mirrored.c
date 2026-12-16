@@ -180,7 +180,8 @@ static int _mirrored_target_percent(void **target_state,
 	*total_denominator += sm->total_regions;
 
 	if (seg)
-		seg->extents_copied = seg->area_len * sm->insync_regions / sm->total_regions;
+		seg->extents_copied = (uint32_t) (seg->area_len * sm->insync_regions /
+						  sm->total_regions);
 
 	*percent = dm_make_percent(sm->insync_regions, sm->total_regions);
 

@@ -679,7 +679,7 @@ static int _vg_write_raw(struct format_instance *fid, struct volume_group *vg,
 
 		fidtc->write_buf = write_buf;
 		fidtc->write_buf_size = write_buf_size;
-		fidtc->new_metadata_size = new_size;
+		fidtc->new_metadata_size = (uint32_t) new_size;
 
 		/* Immediately reuse existing buffer for parsing metadata back.
 		 * Such VG is then used for as precommitted VG and later committed VG.

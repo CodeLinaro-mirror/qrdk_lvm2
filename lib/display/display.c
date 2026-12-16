@@ -998,7 +998,7 @@ char yes_no_prompt(const char *prompt, ...)
 		}
 
 		if ((i < (sizeof(buf) - 4)) && isprint(c))
-			buf[i++] = c;
+			buf[i++] = (char) c;
 
 		c = tolower(c);
 
@@ -1050,5 +1050,5 @@ char yes_no_prompt(const char *prompt, ...)
 		/* Not knowing if it's terminal, makes this hard.... */
 		log_verbose("Accepted input: [%c]", ret);
 
-	return ret;
+	return (char) ret;
 }

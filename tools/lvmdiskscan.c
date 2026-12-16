@@ -41,7 +41,7 @@ static int _get_max_dev_name_len(struct cmd_context *cmd, struct dev_filter *fil
 
 	/* Do scan */
 	while ((dev = dev_iter_get(cmd, iter))) {
-		len = strlen(dev_name(dev));
+		len = (int) strlen(dev_name(dev));
 		if (len > maxlen)
 			maxlen = len;
 	}

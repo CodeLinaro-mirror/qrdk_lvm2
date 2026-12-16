@@ -109,7 +109,7 @@ static int _get_writecache_kernel_error(struct cmd_context *cmd,
 	if (!_get_writecache_kernel_status(cmd, lv, &status))
 		return_0;
 
-	*kernel_error = status.error;
+	*kernel_error = (uint32_t) status.error;
 	return 1;
 }
 

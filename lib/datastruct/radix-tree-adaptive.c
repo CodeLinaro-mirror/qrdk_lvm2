@@ -185,7 +185,7 @@ static bool _insert(struct radix_tree *rt, struct value *v, const uint8_t *kb, c
 
 static bool _insert_unset(struct radix_tree *rt, struct value *v, const uint8_t *kb, const uint8_t *ke, union radix_value rv)
 {
-	unsigned len = ke - kb;
+	unsigned len = (unsigned) (ke - kb);
 
 	if (!len) {
 		/* value */
@@ -258,7 +258,7 @@ static bool _insert_prefix_chain(struct radix_tree *rt, struct value *v, const u
 	if (*kb == pc->prefix[0]) {
 		/* There's a common prefix let's split the chain into two and
 		 * recurse. */
-		len = _min_unsigned(pc->len, ke - kb);
+		len = _min_unsigned(pc->len, (unsigned) (ke - kb));
 
 		for (i = 0; i < len; i++)
 			if (kb[i] != pc->prefix[i])
@@ -809,7 +809,7 @@ static bool _prefix_chain_matches(const struct lookup_result *lr, const uint8_t 
 	/* It's possible the top node is a prefix chain, and
 	 * the remaining key matches part of it. */
 	if (lr->v->type == PREFIX_CHAIN) {
-		unsigned i, rlen = ke - lr->kb;
+		unsigned i, rlen = (unsigned) (ke - lr->kb);
 		const struct prefix_chain *pc = lr->v->value.ptr;
 		if (rlen < pc->len) {
 			for (i = 0; i < rlen; i++)
@@ -857,7 +857,7 @@ static bool _remove_subtree(struct radix_tree *rt, struct value *root, const uin
 
 	case PREFIX_CHAIN:
 		pc = root->value.ptr;
-		len = _min_unsigned(pc->len, ke - kb);
+		len = _min_unsigned(pc->len, (unsigned) (ke - kb));
 		for (i = 0; i < len; i++)
 			if (kb[i] != pc->prefix[i])
 				return true;

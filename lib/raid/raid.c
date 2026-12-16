@@ -439,7 +439,7 @@ static int _raid_target_percent(void **target_state,
 	*percent = dm_make_percent(sr->insync_regions, sr->total_regions);
 
 	if (seg)
-		seg->extents_copied = (uint64_t) seg->area_len * *percent / DM_PERCENT_100;
+		seg->extents_copied = (uint32_t) ((uint64_t) seg->area_len * *percent / DM_PERCENT_100);
 
 	dm_pool_free(mem, sr);
 

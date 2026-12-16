@@ -1792,7 +1792,7 @@ static int _device_registered_with_dmeventd(struct cmd_context *cmd,
 	evmask = dm_event_handler_get_event_mask(dmevh);
 	if (evmask & DM_EVENT_REGISTRATION_PENDING) {
 		*pending = 1;
-		evmask &= ~DM_EVENT_REGISTRATION_PENDING;
+		evmask = (enum dm_event_mask) (evmask & ~DM_EVENT_REGISTRATION_PENDING);
 	}
 
 	*monitored = evmask;
@@ -1836,7 +1836,7 @@ int target_registered_with_dmeventd(struct cmd_context *cmd, const char *dso,
 	evmask = dm_event_handler_get_event_mask(dmevh);
 	if (evmask & DM_EVENT_REGISTRATION_PENDING) {
 		*pending = 1;
-		evmask &= ~DM_EVENT_REGISTRATION_PENDING;
+		evmask = (enum dm_event_mask) (evmask & ~DM_EVENT_REGISTRATION_PENDING);
 	}
 
 	*monitored = evmask;

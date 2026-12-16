@@ -686,9 +686,9 @@ struct dev_wwid *dev_add_wwid(const char *id, int dw_type, int is_nvme, struct d
 	uint16_t nvme_type = 0;
 
 	if (is_nvme)
-		nvme_type = dw_type ?: _nvme_wwid_type_num(id);
+		nvme_type = (uint16_t) (dw_type ?: _nvme_wwid_type_num(id));
 	else
-		scsi_type = dw_type ?: _scsi_wwid_type_num(id);
+		scsi_type = (uint16_t) (dw_type ?: _scsi_wwid_type_num(id));
 
 	/* nvme_type/scsi_type will be 0 for any sysfs wwid string that
 	   doesn't begin with a prefix recognized by lvm, e.g. that
@@ -2738,7 +2738,7 @@ static int _match_du_to_dev(struct cmd_context *cmd, struct dev_use *du, struct 
 					continue;
 				if (!(id = zalloc(sizeof(struct dev_id))))
 					return_0;
-				id->idtype = idtype;
+				id->idtype = (uint16_t) idtype;
 				if (!(id->idname = strdup(dw->id))) {
 					free(id);
 					return_0;
