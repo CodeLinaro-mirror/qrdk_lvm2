@@ -371,7 +371,7 @@ int get_sysfs_binary(const char *path, char *buf, size_t buf_size, int *retlen)
 
 	if (ret <= 0)
 		return 0;
-	*retlen = ret;
+	*retlen = (int) ret;
 	return 1;
 }
 
@@ -405,7 +405,7 @@ int get_sysfs_value(const char *path, char *buf, size_t buf_size, int error_if_n
 		return 0;
 	}
 
-	if (!fgets(buf, buf_size, fp)) {
+	if (!fgets(buf, (int) buf_size, fp)) {
 		if (error_if_no_value)
 			log_sys_debug("fgets", path);
 		goto out;

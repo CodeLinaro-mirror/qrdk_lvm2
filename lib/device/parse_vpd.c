@@ -326,5 +326,5 @@ int parse_vpd_serial(const unsigned char *in, char *out, size_t outsize)
 		memcpy(out, in + 4, len);
 		out[len] = '\0';
 	}
-	return len;
+	return (int) len;
 }

@@ -171,9 +171,9 @@ static struct progress_info _request_progress_info(const char *uuid, unsigned ab
 		ret.error = 0;
 	} else if (!strcmp(daemon_reply_str(rep, "response", ""), LVMPD_RESP_FINISHED)) {
 		if (!strcmp(daemon_reply_str(rep, "reason", ""), LVMPD_REAS_SIGNAL))
-			ret.cmd_signal = daemon_reply_int(rep, LVMPD_PARM_VALUE, 0);
+			ret.cmd_signal = (int) daemon_reply_int(rep, LVMPD_PARM_VALUE, 0);
 		else
-			ret.cmd_retcode = daemon_reply_int(rep, LVMPD_PARM_VALUE, -1);
+			ret.cmd_retcode = (int) daemon_reply_int(rep, LVMPD_PARM_VALUE, -1);
 		ret.error = 0;
 	} else if (!strcmp(daemon_reply_str(rep, "response", ""), LVMPD_RESP_NOT_FOUND)) {
 		log_verbose("No polling operation in progress regarding LV %s.", uuid);

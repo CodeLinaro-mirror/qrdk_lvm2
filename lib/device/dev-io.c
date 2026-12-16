@@ -148,7 +148,7 @@ static int _dev_read_ahead_dev(struct device *dev, uint32_t *read_ahead)
 	}
 
 	*read_ahead = (uint32_t) read_ahead_long;
-	dev->read_ahead = read_ahead_long;
+	dev->read_ahead = (int) read_ahead_long;
 
 	log_very_verbose("%s: read_ahead is %u sectors",
 			 dev_name(dev), *read_ahead);

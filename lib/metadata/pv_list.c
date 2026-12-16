@@ -64,7 +64,7 @@ static int _xstrtouint32(const char *s, char **p, int base, uint32_t *result)
 	if (errno || *p == s || ul > UINT32_MAX)
 		return 0;
 
-	*result = ul;
+	*result = (uint32_t) ul;
 
 	return 1;
 }
