@@ -921,7 +921,8 @@ int dev_get_primary_dev(struct dev_types *dt, struct device *dev, dev_t *result)
 	char temp_path[PATH_MAX];
 	char buffer[64];
 	FILE *fp = NULL;
-	int parts, residue, size, ret = 0;
+	int parts, residue, ret = 0;
+	ssize_t size;
 
 	/*
 	 * /dev/nvme devs don't use the major:minor numbering like

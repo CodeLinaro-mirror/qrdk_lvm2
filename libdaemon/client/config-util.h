@@ -21,8 +21,8 @@
 #include <stdint.h>
 
 struct buffer {
-	int allocated;
-	int used;
+	size_t allocated;
+	size_t used;
 	char *mem;
 };
 
@@ -31,7 +31,7 @@ int buffer_append_f(struct buffer *buf, ...);
 int buffer_append(struct buffer *buf, const char *string);
 void buffer_init(struct buffer *buf);
 void buffer_destroy(struct buffer *buf);
-int buffer_realloc(struct buffer *buf, int needed);
+int buffer_realloc(struct buffer *buf, size_t needed);
 
 int buffer_line(const char *line, void *baton);
 

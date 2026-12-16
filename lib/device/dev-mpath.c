@@ -357,7 +357,7 @@ static const char *_get_sysfs_name_by_devt(const char *sysfs_dir, dev_t devno,
 {
 	const char *name;
 	char path[PATH_MAX];
-	int size;
+	ssize_t size;
 
 	if (dm_snprintf(path, sizeof(path), "%sdev/block/%u:%u", sysfs_dir,
 			MAJOR(devno), MINOR(devno)) < 0) {

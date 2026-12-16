@@ -35,7 +35,7 @@ int buffer_append_vf(struct buffer *buf, va_list ap)
 			log_error(INTERNAL_ERROR "Bad format string at '%s'", next);
 			goto fail;
 		}
-		keylen = strchr(next, '=') - next;
+		keylen = (int) (strchr(next, '=') - next);
 		if (strstr(next, "%d")) {
                         /* Use of plain %d is prohibited, use  FMTd64 */
 			log_error(INTERNAL_ERROR "Do not use  %%d and use correct 64bit form");
@@ -377,10 +377,10 @@ int compare_config(struct dm_config_node *a, struct dm_config_node *b)
 	return result;
 }
 
-int buffer_realloc(struct buffer *buf, int needed)
+int buffer_realloc(struct buffer *buf, size_t needed)
 {
 	char *new;
-	int alloc = buf->allocated;
+	size_t alloc = buf->allocated;
 	if (alloc < needed)
 		alloc = needed;
 
@@ -399,7 +399,7 @@ int buffer_realloc(struct buffer *buf, int needed)
 
 int buffer_append(struct buffer *buf, const char *string)
 {
-	int len = strlen(string);
+	size_t len = strlen(string);
 
 	if ((!buf->mem || (buf->allocated - buf->used <= len)) &&
 	    !buffer_realloc(buf, len + 1))
