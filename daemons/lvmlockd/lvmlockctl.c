@@ -663,7 +663,12 @@ static int _lvmlockd_result(daemon_reply reply, int *result)
 		return 0;
 	}
 
-	reply_result = daemon_reply_int(reply, "op_result", NO_LOCKD_RESULT);
+	/*
+	 * op_result is an int in lvmlockd (act->result) and *result is an
+	 * int here, so narrow the int64_t the reply API returns back to the
+	 * width the daemon wrote the value with.
+	 */
+	reply_result = (int) daemon_reply_int(reply, "op_result", NO_LOCKD_RESULT);
 	if (reply_result == NO_LOCKD_RESULT) {
 		log_error("lvmlockd_result no op_result");
 		return 0;
@@ -736,8 +741,12 @@ static int do_dump(const char *req_name)
 		goto out;
 	}
 
-	result = daemon_reply_int(reply, "result", 0);
-	dump_len = daemon_reply_int(reply, "dump_len", 0);
+	/*
+	 * result and dump_len are ints on the lvmlockd side, so narrowing
+	 * what daemon_reply_int() returns is exact.
+	 */
+	result = (int) daemon_reply_int(reply, "result", 0);
+	dump_len = (int) daemon_reply_int(reply, "dump_len", 0);
 
 	daemon_reply_destroy(reply);
 
