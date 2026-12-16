@@ -4148,7 +4148,16 @@ static int _dm_tree_node_add_cache_target_impl(struct dm_tree_node *node,
 				return 0;
 			}
 			if (strcmp(cn->key, "migration_threshold") == 0) {
-				seg->migration_threshold = cn->v->v.i;
+				/*
+				 * The target is given the threshold through %u, so
+				 * a negative or oversized value would wrap.
+				 */
+				if (cn->v->v.i < 0 || cn->v->v.i > UINT32_MAX) {
+					log_error("Cache policy parameter %s is out of range.",
+						  cn->key);
+					return 0;
+				}
+				seg->migration_threshold = (uint32_t) cn->v->v.i;
 				cn->v = NULL; /* skip this entry */
 			} else
 				seg->policy_argc++;

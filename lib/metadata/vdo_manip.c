@@ -474,7 +474,7 @@ int convert_vdo_pool_lv(struct logical_volume *data_lv,
 			const struct dm_vdo_target_params *vtp,
 			uint32_t *virtual_extents,
 			int format,
-			uint64_t vdo_pool_header_size)
+			uint32_t vdo_pool_header_size)
 {
 	const uint32_t extent_size = data_lv->vg->extent_size;
 	struct cmd_context *cmd = data_lv->vg->cmd;
@@ -595,7 +595,7 @@ int convert_vdo_pool_lv(struct logical_volume *data_lv,
 		return 0;
 	}
 
-	*virtual_extents = vdo_logical_size / extent_size;
+	*virtual_extents = (uint32_t) (vdo_logical_size / extent_size);
 
 	/* Move segments from existing data_lv into LV_vdata */
 	/* coverity[format_string_injection] lv name is already validated */
@@ -786,10 +786,11 @@ int set_vdo_write_policy(enum dm_vdo_write_policy *vwp, const char *policy)
 
 int fill_vdo_target_params(struct cmd_context *cmd,
 			   struct dm_vdo_target_params *vtp,
-			   uint64_t *vdo_pool_header_size,
+			   uint32_t *vdo_pool_header_size,
 			   struct profile *profile)
 {
 	const char *policy;
+	int64_t header_size;
 
 	/* TODO: Postpone filling data to the moment when VG is known with profile. */
 	/* TODO: Maybe add more lvm cmdline switches to set profile settings. */
@@ -803,7 +804,7 @@ int fill_vdo_target_params(struct cmd_context *cmd,
 	vtp->minimum_io_size =
 		find_config_tree_int(cmd, allocation_vdo_minimum_io_size_CFG, profile) >> SECTOR_SHIFT;
 	vtp->block_map_cache_size_mb =
-		find_config_tree_int64(cmd, allocation_vdo_block_map_cache_size_mb_CFG, profile);
+		find_config_tree_int(cmd, allocation_vdo_block_map_cache_size_mb_CFG, profile);
 	vtp->block_map_era_length =
 		find_config_tree_int(cmd, allocation_vdo_block_map_era_length_CFG, profile);
 	vtp->use_sparse_index =
@@ -811,7 +812,7 @@ int fill_vdo_target_params(struct cmd_context *cmd,
 	vtp->use_kernel_format =
 		find_config_tree_bool(cmd, allocation_vdo_use_kernel_format_CFG, profile);
 	vtp->index_memory_size_mb =
-		find_config_tree_int64(cmd, allocation_vdo_index_memory_size_mb_CFG, profile);
+		find_config_tree_int(cmd, allocation_vdo_index_memory_size_mb_CFG, profile);
 	vtp->slab_size_mb =
 		find_config_tree_int(cmd, allocation_vdo_slab_size_mb_CFG, profile);
 	vtp->ack_threads =
@@ -835,7 +836,17 @@ int fill_vdo_target_params(struct cmd_context *cmd,
 	if (!set_vdo_write_policy(&vtp->write_policy, policy))
 		return_0;
 
-	*vdo_pool_header_size = 2 * find_config_tree_int64(cmd, allocation_vdo_pool_header_size_CFG, profile);
+	header_size = find_config_tree_int64(cmd, allocation_vdo_pool_header_size_CFG, profile);
+	/*
+	 * The value is doubled once to convert KiB to sectors and once more
+	 * where the header is added in front and back of the data, so it has
+	 * to fit in half an unsigned after the first doubling.
+	 */
+	if (header_size < 0 || header_size > UINT32_MAX / 4) {
+		log_error("VDO pool header size " FMTd64 " KiB is out of range.", header_size);
+		return 0;
+	}
+	*vdo_pool_header_size = 2 * (uint32_t) header_size;
 
 	if (vtp->use_metadata_hints)
 		log_info("Deprecated VDO setting use_metadata_hints specified.");

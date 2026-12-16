@@ -40,6 +40,13 @@
 #include <dirent.h>
 
 /*
+ * DISK_MAX_PARTS in the kernel's include/linux/blkdev.h: the most minors
+ * the block layer will reserve for one disk, and one past the highest
+ * partition number it accepts.
+ */
+#define MAX_PARTITIONS 256
+
+/*
  * Devices are only checked for partition tables if their minor number
  * is a multiple of the number corresponding to their type below
  * i.e. this gives the granularity of whole-device minor numbers.
@@ -419,10 +426,16 @@ struct dev_types *create_dev_types(const char *proc_dir,
 					log_sys_debug("fclose", proc_devices);
 				goto bad;
 			}
-			if (!cv->v.i) {
-				log_error("Zero partition count invalid for "
+			/*
+			 * max_partitions is the minor-number granularity of a
+			 * whole device, and a partition's parent is found with
+			 * minor % max_partitions, so the count has to be
+			 * positive and no larger than the kernel reserves.
+			 */
+			if (cv->v.i <= 0 || cv->v.i > MAX_PARTITIONS) {
+				log_error("Partition count " FMTd64 " invalid for "
 					  "%s in devices/types in config file",
-					  name);
+					  cv->v.i, name);
 				if (fclose(pd))
 					log_sys_debug("fclose", proc_devices);
 				goto bad;
@@ -430,7 +443,7 @@ struct dev_types *create_dev_types(const char *proc_dir,
 			if (dev_len <= strlen(line + i) &&
 			    !strncmp(name, line + i, dev_len) &&
 			    (line_maj < NUMBER_OF_MAJORS)) {
-				dt->dev_type_array[line_maj].max_partitions = cv->v.i;
+				dt->dev_type_array[line_maj].max_partitions = (int) cv->v.i;
 				break;
 			}
 		}
