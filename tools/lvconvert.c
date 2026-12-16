@@ -4627,10 +4627,14 @@ static int _lv_create_cachevol(struct cmd_context *cmd,
 
 	lp.lv_name = cvname;
 	lp.pvh = use_pvh;
-	lp.extents = cache_size_sectors / vg->extent_size;
+
+	if (!(lp.extents = extents_from_size(cmd, cache_size_sectors,
+					     vg->extent_size)))
+		return_0;
 
 	log_print_unless_silent("Creating cachevol LV %s with size %s.",
-				cvname, display_size(cmd, cache_size_sectors));
+				cvname,
+				display_size(cmd, (uint64_t) lp.extents * vg->extent_size));
 
 	dm_list_init(&lp.tags);
 
