@@ -964,6 +964,7 @@ static int _get_status(struct message_data *message_data)
 	int count, current;
 	size_t size = 0;
 	size_t len;
+	size_t reply_size;
 	char **buffers = NULL;
 	char *message;
 
@@ -1000,7 +1001,20 @@ static int _get_status(struct message_data *message_data)
 	_unlock_mutex();
 
 	len = strlen(message_data->id);
-	msg->size = size + len + 1 + 1;
+	/* The id, the space after it, the entries and their terminating NUL */
+	reply_size = size + len + 1 + 1;
+	/*
+	 * The reply carries its length in a 32-bit field and the reading
+	 * side refuses anything above DM_EVENT_MAX_MSG_SIZE, so refuse to
+	 * build a larger one instead of storing a truncated size.
+	 */
+	if (reply_size > DM_EVENT_MAX_MSG_SIZE) {
+		log_error("Status reply is too large (" FMTsize_t " bytes).",
+			  reply_size);
+		ret = -E2BIG;
+		goto out;
+	}
+	msg->size = (uint32_t) reply_size;
 	free(msg->data);
 	if (!(msg->data = malloc(msg->size)))
 		goto_out;
@@ -2340,12 +2354,13 @@ static void _drain_client_fifo(struct dm_event_fifos *fifos)
 static int _client_read(struct dm_event_fifos *fifos,
 			struct dm_event_daemon_message *msg)
 {
-	unsigned bytes = 0;
+	size_t bytes = 0;
 	int ret;
+	ssize_t n;
 	time_t deadline = 0;
 	struct pollfd pfd = { .fd = fifos->client, .events = POLLIN };
-	size_t size = 2 * sizeof(uint32_t);	/* status + size */
-	uint32_t *header = alloca(size);
+	uint32_t header[2];	/* status + size */
+	size_t size = sizeof(header);
 	char *buf = (char *)header;
 
 	msg->data = NULL;
@@ -2380,18 +2395,18 @@ static int _client_read(struct dm_event_fifos *fifos,
 		if (pfd.revents & (POLLHUP | POLLERR))
 			goto bad;
 
-		ret = read(fifos->client, buf + bytes, size - bytes);
-		if (ret < 0) {
+		n = read(fifos->client, buf + bytes, size - bytes);
+		if (n < 0) {
 			if ((errno == EINTR) || (errno == EAGAIN))
 				continue;
 			goto bad;
 		}
-		if (!ret)
+		if (!n)
 			goto bad;	/* EOF */
 
-		bytes += ret;
+		bytes += (size_t) n;
 		deadline = 0;		/* Progress made */
-		if (!msg->data && (bytes == 2 * sizeof(uint32_t))) {
+		if (!msg->data && (bytes == sizeof(header))) {
 			msg->cmd = ntohl(header[0]);
 			bytes = 0;
 
@@ -2433,8 +2448,9 @@ static int _client_write(struct dm_event_fifos *fifos,
 {
 	uint32_t temp[2];
 	uint32_t cmd = msg->cmd;
-	unsigned bytes = 0;
+	size_t bytes = 0;
 	int ret;
+	ssize_t n;
 	time_t deadline = 0;
 	size_t chunk;
 	size_t data_size = msg->data ? msg->size : 0;
@@ -2471,7 +2487,7 @@ static int _client_write(struct dm_event_fifos *fifos,
 	} else {
 		header = (uint32_t *)(void *) buf;
 		header[0] = htonl(cmd);
-		header[1] = htonl(data_size);
+		header[1] = htonl((uint32_t) data_size);
 		if (data_size)
 			memcpy(header + 2, data, data_size);
 	}
@@ -2505,10 +2521,10 @@ static int _client_write(struct dm_event_fifos *fifos,
 		if (chunk > DM_EVENT_MSG_WRITE_CHUNK)
 			chunk = DM_EVENT_MSG_WRITE_CHUNK;
 
-		if ((ret = write(fifos->server, buf + bytes, chunk)) > 0) {
-			bytes += ret;
+		if ((n = write(fifos->server, buf + bytes, chunk)) > 0) {
+			bytes += (size_t) n;
 			deadline = 0;		/* Progress made */
-		} else if (ret < 0) {
+		} else if (n < 0) {
 			if ((errno == EINTR) || (errno == EAGAIN))
 				continue;
 			if (errno == EIO)
@@ -2653,7 +2669,7 @@ static void _process_initial_registrations(char **regs)
 
 	for (i = 0; (reg = regs[i]); ++i) {
 		msg.cmd = DM_EVENT_CMD_REGISTER_FOR_EVENT;
-		if ((msg.size = strlen(reg))) {
+		if ((msg.size = (uint32_t) strlen(reg))) {
 			if (!(msg.data = strdup(reg))) {
 				log_error("Failed to duplicate registration.");
 				continue;
@@ -3066,7 +3082,7 @@ static int _reinstate_registrations(struct dm_event_fifos *fifos,
 				dso_name,
 				dev_name,
 				(enum dm_event_mask) mask_value,
-				timeout_value))
+				(uint32_t) timeout_value))
 			fprintf(stderr, "Failed to reinstate monitoring for device %s.\n", dev_name);
 		free(msg.data);
 		msg.data = NULL;
@@ -3078,7 +3094,8 @@ static int _reinstate_registrations(struct dm_event_fifos *fifos,
 static int _info_dmeventd(const char *name, struct dm_event_fifos *fifos)
 {
 	struct dm_event_daemon_message msg = { 0 };
-	int i, count = 0;
+	size_t i;
+	int count = 0;
 	char *line;
 	int version;
 	int ret = 0;
@@ -3299,7 +3316,7 @@ static void _usage(char *prog, FILE *file)
 
 int main(int argc, char *argv[])
 {
-	signed char opt;
+	int opt;
 	int debug_level = 0;
 	int info = 0;
 	int restart = 0;
