@@ -954,11 +954,11 @@ static int _dump_current_text(struct device *dev, struct devicefile *def,
 	 */
 	if (meta_offset + meta_size > mda_size) {
 		/* text metadata wraps to start of text metadata area */
-		uint32_t wrap = (uint32_t) ((meta_offset + meta_size) - mda_size);
+		size_t wrap = (meta_offset + meta_size) - mda_size;
 		off_t offset_a = mda_offset + meta_offset;
-		uint32_t size_a = meta_size - wrap;
+		size_t size_a = meta_size - wrap;
 		off_t offset_b = mda_offset + 512; /* continues after mda_header sector */
-		uint32_t size_b = wrap;
+		size_t size_b = wrap;
 
 		if (!_read_bytes(dev, def, offset_a, size_a, meta_buf)) {
 			log_print("CHECK: failed to read metadata text at mda_header_%u.raw_locn[%u].offset %llu size %llu part_a %llu %llu",
