@@ -720,8 +720,19 @@ static uint64_t _estimate_max_data_size(uint64_t max_metadata_size, uint32_t chu
 static uint32_t _estimate_chunk_size(uint32_t data_extents, uint32_t extent_size,
 				     uint64_t metadata_size, int attr)
 {
-	uint32_t chunk_size = _estimate_size(data_extents, extent_size, metadata_size);
+	uint64_t estimate = _estimate_size(data_extents, extent_size, metadata_size);
+	uint32_t chunk_size;
 	const uint32_t BIG_CHUNK =  2 * DEFAULT_THIN_POOL_CHUNK_SIZE_ALIGNED - 1;
+
+	/*
+	 * A chunk size beyond the kernel's maximum is clamped at the end of
+	 * this function anyway, so cap the estimate instead of truncating it
+	 * into 32 bits and rounding whatever landed there.
+	 */
+	if (estimate > DM_THIN_MAX_DATA_BLOCK_SIZE)
+		return DM_THIN_MAX_DATA_BLOCK_SIZE;
+
+	chunk_size = (uint32_t) estimate;
 
 	if (chunk_size <= 1)
 		return DM_THIN_MIN_DATA_BLOCK_SIZE;

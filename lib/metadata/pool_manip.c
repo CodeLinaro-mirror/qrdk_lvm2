@@ -479,7 +479,7 @@ int recalculate_pool_chunk_size_with_dev_hints(struct logical_volume *pool_lv,
 				display_size(cmd, first_seg(pool_lv)->chunk_size),
 				display_lvname(pool_lv),
 				display_size(cmd, hint));
-		first_seg(pool_lv)->chunk_size = hint;
+		first_seg(pool_lv)->chunk_size = (uint32_t) hint;
 	}
 
 	return 1;
@@ -757,8 +757,15 @@ static struct logical_volume *_alloc_pool_metadata_spare(struct volume_group *vg
 int handle_pool_metadata_spare(struct volume_group *vg, uint32_t extents,
 			       struct dm_list *pvh, int poolmetadataspare)
 {
-	/* Max usable size of any spare volume is currently 16GiB rounded to extent size */
-	const uint64_t MAX_SIZE = (UINT64_C(2 * 16) * 1024 * 1024 + vg->extent_size - 1) / vg->extent_size;
+	/*
+	 * Max usable size of any spare volume is currently 16GiB rounded to
+	 * extent size.  dm_div_up() over a 64-bit sector count rounds up
+	 * without wrapping the sum, and the quotient is at most that sector
+	 * count, so it fits in the uint32_t extent count.
+	 */
+	const uint32_t MAX_SIZE =
+		(uint32_t) dm_div_up(UINT64_C(2 * 16) * 1024 * 1024,
+				     (uint64_t) vg->extent_size);
 	struct logical_volume *lv = vg->pool_metadata_spare_lv;
 	uint32_t seg_mirrors;
 	struct lv_segment *seg;
