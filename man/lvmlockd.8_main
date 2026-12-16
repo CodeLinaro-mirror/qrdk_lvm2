@@ -100,9 +100,10 @@ Set path to the adopt file.
 Write log messages from this level up to syslog.
 .
 .TP
-.BR -g | --gl-type " " sanlock | dlm
-Accepted but unused: the global lock type is determined by the shared
-VGs, which must all use the same lock type.
+.BR -g | --gl-type " " sanlock | dlm | idm
+Used only with --test, where it gives the lock type to report as the
+running one.  Otherwise unused: the global lock type is determined by
+the shared VGs, which must all use the same lock type.
 .
 .TP
 .BR -i | --host-id\ \c

@@ -119,6 +119,30 @@ int daemon_global_set_type(int lm_type)
 	return rv;
 }
 
+/*
+ * Set the daemon global lock type from an lm type, when that lock manager
+ * is available in this build.  Returns 1 when the type was set.
+ */
+static int _lm_set_daemon_global_type(int lm)
+{
+	if (lm == LD_LM_DLM && lm_support_dlm()) {
+		daemon_global_set_type(LD_LM_DLM);
+		return 1;
+	}
+
+	if (lm == LD_LM_SANLOCK && lm_support_sanlock()) {
+		daemon_global_set_type(LD_LM_SANLOCK);
+		return 1;
+	}
+
+	if (lm == LD_LM_IDM && lm_support_idm()) {
+		daemon_global_set_type(LD_LM_IDM);
+		return 1;
+	}
+
+	return 0;
+}
+
 void daemon_global_set_name(const char *ls_name)
 {
 	pthread_mutex_lock(&daemon_global_mutex);
@@ -353,9 +377,10 @@ static pthread_mutex_t log_mutex;
 static int syslog_priority = LOG_SYSLOG_PRIO;
 
 /*
- * Old option, now unused/ignored, global lock type is
- * determined by the lock type of the shared VGs seen
- * by commands (all must be of one type.)
+ * Old option, now only used in test mode, where it gives the lock type
+ * that running_lm reports; otherwise the global lock type is determined
+ * by the lock type of the shared VGs seen by commands (all must be of
+ * one type.)
  */
 static const char *optarg_gl_type;
 
@@ -6364,14 +6389,8 @@ static void client_recv_action(struct client *cl)
 		strncpy(cl->name, cl_name, MAX_NAME);
 
 	if (daemon_global_get_type() == LD_LM_NONE && (lm > 0)) {
-		if (lm == LD_LM_DLM && lm_support_dlm())
-			daemon_global_set_type(LD_LM_DLM);
-		else if (lm == LD_LM_SANLOCK && lm_support_sanlock())
-			daemon_global_set_type(LD_LM_SANLOCK);
-		else if (lm == LD_LM_IDM && lm_support_idm())
-			daemon_global_set_type(LD_LM_IDM);
-
-		log_debug("set daemon global type %s", lm_str(lm));
+		if (_lm_set_daemon_global_type(lm))
+			log_debug("set daemon global type %s", lm_str(lm));
 	}
 
 	if (!(act = alloc_action())) {
@@ -8316,6 +8335,27 @@ int main(int argc, char *argv[])
 
 	if (!ds.socket_path)
 		ds.socket_path = LVMLOCKD_SOCKET;
+
+	/*
+	 * In test mode no lock manager is running for running_lm to find,
+	 * and commands need the lock type before any shared VG exists to
+	 * provide it, so -g names the type to report.
+	 */
+	if (daemon_test && optarg_gl_type) {
+		int lm = str_to_lm(optarg_gl_type);
+
+		if (lm <= 0) {
+			fprintf(stderr, "unknown gl-type \"%s\"\n",
+				optarg_gl_type);
+			exit(EXIT_FAILURE);
+		}
+
+		if (!_lm_set_daemon_global_type(lm)) {
+			fprintf(stderr, "gl-type \"%s\" is not supported "
+				"by this build\n", optarg_gl_type);
+			exit(EXIT_FAILURE);
+		}
+	}
 
 	if (!adopt_file)
 		adopt_file = LVMLOCKD_ADOPT_FILE;
