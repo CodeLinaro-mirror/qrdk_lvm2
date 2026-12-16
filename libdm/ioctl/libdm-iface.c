@@ -1251,7 +1251,7 @@ static char *_add_target(struct target *t, char *out, char *end)
 	struct dm_target_spec sp;
 	size_t sp_size = sizeof(struct dm_target_spec);
 	unsigned int backslash_count = 0;
-	int len;
+	size_t len;
 	char *pt;
 
 	if (strlen(t->type) >= sizeof(sp.target_type)) {
@@ -1297,7 +1297,7 @@ static char *_add_target(struct target *t, char *out, char *end)
 	/* align next block */
 	out = _align(out, ALIGNMENT);
 
-	sp.next = out - out_sp;
+	sp.next = (uint32_t) (out - out_sp);
 	memcpy(out_sp, &sp, sp_size);
 
 	return out;
@@ -1449,6 +1449,16 @@ static struct dm_ioctl *_flatten(struct dm_task *dmt, unsigned repeat_count)
 	while (repeat_count--)
 		len *= 2;
 
+	/*
+	 * The kernel describes the buffer with a 32-bit size, so refuse to
+	 * build one that it could not be told about.
+	 */
+	if (len > UINT32_MAX) {
+		log_error("Device-mapper ioctl buffer is too large (%llu bytes).",
+			  (unsigned long long) len);
+		return NULL;
+	}
+
 	if (!(dmi = dm_zalloc(len)))
 		return NULL;
 
@@ -1458,7 +1468,7 @@ static struct dm_ioctl *_flatten(struct dm_task *dmt, unsigned repeat_count)
 	dmi->version[1] = (*version)[1];
 	dmi->version[2] = (*version)[2];
 
-	dmi->data_size = len;
+	dmi->data_size = (uint32_t) len;
 	dmi->data_start = sizeof(struct dm_ioctl);
 
 	if (dmt->minor >= 0) {
