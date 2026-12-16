@@ -4589,8 +4589,8 @@ static void work_fence(struct action *act, int *retry)
 	char vg_name[MAX_NAME+1];
 	struct lockspace *ls;
 	struct action *ah;
-	struct owner ah_owner;
-	uint32_t new_msg_id;
+	struct owner ah_owner = { 0 };
+	uint32_t new_msg_id = 0;
 	int ah_result = 0;
 	int found_busy = 0;
 	int found_done = 0;
