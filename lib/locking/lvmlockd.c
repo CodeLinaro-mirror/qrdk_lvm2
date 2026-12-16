@@ -964,7 +964,8 @@ static int _create_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg,
 {
 	uint64_t lv_size_bytes;
 	uint32_t extent_bytes;
-	uint32_t total_extents;
+	uint64_t total_extents;
+	uint64_t size_mb;	/* rounded size in MiB, for the log below */
 	struct logical_volume *lv;
 	struct lvcreate_params lp = {
 		.activate = CHANGE_ALY,
@@ -992,12 +993,24 @@ static int _create_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg,
 	lv_size_bytes = (uint64_t)num_mb * ONE_MB_IN_BYTES;  /* size of sanlock LV in bytes */
 	extent_bytes = vg->extent_size * SECTOR_SIZE; /* size of one extent in bytes */
 	total_extents = dm_div_up(lv_size_bytes, extent_bytes); /* number of extents in sanlock LV */
-	lp.extents = total_extents;
 
-	lv_size_bytes = (uint64_t)total_extents * extent_bytes;
-	num_mb = lv_size_bytes / ONE_MB_IN_BYTES;
-	log_debug("Creating lvmlock LV for sanlock with size %dm %llub %u extents.",
-		  num_mb, (unsigned long long)lv_size_bytes, lp.extents);
+	/*
+	 * num_mb is an int, so the byte size needs 64 bits, but the LV is
+	 * created with a uint32_t extent count: refuse a size whose extent
+	 * count does not fit instead of truncating it.
+	 */
+	if (total_extents > MAX_EXTENT_COUNT) {
+		log_error("lvmlock LV size is too large (" FMTu64 " extents).",
+			  total_extents);
+		return 0;
+	}
+	lp.extents = (uint32_t) total_extents;
+
+	lv_size_bytes = total_extents * extent_bytes;
+	size_mb = lv_size_bytes / ONE_MB_IN_BYTES;
+	log_debug("Creating lvmlock LV for sanlock with size %llum %llub %u extents.",
+		  (unsigned long long) size_mb, (unsigned long long) lv_size_bytes,
+		  lp.extents);
 
 	dm_list_init(&lp.tags);
 
@@ -1038,9 +1051,9 @@ static int _extend_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg, 
 	struct device *dev;
 	uint64_t old_size_bytes;
 	uint64_t new_size_bytes;
-	uint32_t extend_bytes;
-	uint32_t extend_sectors;
-	uint32_t new_size_sectors;
+	uint64_t extend_bytes;
+	uint64_t extend_sectors;
+	uint64_t new_size_sectors;
 	struct logical_volume *lv = vg->sanlock_lv;
 	struct lvresize_params lp = {
 		.sign = SIGN_NONE,
@@ -1051,16 +1064,17 @@ static int _extend_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg, 
 	};
 	uint64_t i;
 
-	extend_bytes = extend_mb * ONE_MB_IN_BYTES;
+	/* extend_mb is unsigned, so widen it before the MiB multiply */
+	extend_bytes = (uint64_t) extend_mb * ONE_MB_IN_BYTES;
 	extend_sectors = extend_bytes / SECTOR_SIZE;
 	new_size_sectors = lv->size + extend_sectors;
 	old_size_bytes = lv->size * SECTOR_SIZE;
 
-	log_debug("Extend sanlock LV from %llus (%llu bytes) to %us (%u bytes)",
+	log_debug("Extend sanlock LV from %llus (%llu bytes) to %llus (%llu bytes)",
 		  (unsigned long long)lv->size,
 		  (unsigned long long)old_size_bytes,
-		  (uint32_t)new_size_sectors,
-		  (uint32_t)(new_size_sectors * SECTOR_SIZE));
+		  (unsigned long long)new_size_sectors,
+		  (unsigned long long)(new_size_sectors * SECTOR_SIZE));
 
 	lp.size = new_size_sectors;
 	lp.pvh = &vg->pvs;
@@ -1078,8 +1092,8 @@ static int _extend_sanlock_lv(struct cmd_context *cmd, struct volume_group *vg, 
 
 	new_size_bytes = lv->size * SECTOR_SIZE;
 
-	log_debug("Extend sanlock LV zeroing %u bytes from offset %llu to %llu",
-		  (uint32_t)(new_size_bytes - old_size_bytes),
+	log_debug("Extend sanlock LV zeroing %llu bytes from offset %llu to %llu",
+		  (unsigned long long)(new_size_bytes - old_size_bytes),
 		  (unsigned long long)old_size_bytes,
 		  (unsigned long long)new_size_bytes);
 
