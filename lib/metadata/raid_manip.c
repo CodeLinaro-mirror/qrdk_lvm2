@@ -1600,7 +1600,7 @@ static uint32_t _raid_rmeta_extents(struct cmd_context *cmd, uint32_t rimage_ext
 	bytes = 2 * 4096 + dm_div_up(regions, 8);
 	sectors = dm_div_up(bytes, 512);
 
-	return dm_div_up(sectors, extent_size);
+	return extents_from_size_quiet(cmd, sectors, extent_size);
 }
 
 /*

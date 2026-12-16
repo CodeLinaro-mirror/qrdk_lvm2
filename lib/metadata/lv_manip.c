@@ -5764,7 +5764,9 @@ static int _lvresize_adjust_extents(struct logical_volume *lv,
 			max_metadata_size = get_thin_pool_max_metadata_size(cmd, lv_config_profile(lv), &crop);
 
 			if (((uint64_t)lp->extents * vg->extent_size) > max_metadata_size) {
-				lp->extents = (max_metadata_size + vg->extent_size - 1) / vg->extent_size;
+				if (!(lp->extents = extents_from_size_quiet(cmd, max_metadata_size,
+									    vg->extent_size)))
+					return_0;
 				log_print_unless_silent("Reached maximum pool metadata size %s (%" PRIu32 " extents).",
 							display_size(vg->cmd, max_metadata_size), lp->extents);
 			}
@@ -6205,7 +6207,7 @@ static int _lv_resize_volume(struct logical_volume *lv,
 		}
 
 		if (!lv_extend(lv, lp->segtype,
-			       lp->stripes, lp->stripe_size,
+			       lp->stripes, (uint32_t) lp->stripe_size,
 			       lp->mirrors, first_seg(lv)->region_size,
 			       lp->extents - lv->le_count,
 			       pvh, alloc, lp->approx_alloc))
@@ -9168,6 +9170,7 @@ static int _split_large_segments_for_pvmove(struct cmd_context *cmd,
 	const uint32_t extent_size = lv_where->vg->extent_size;
 	struct lv_segment *seg;
 	uint64_t max_seg_size_mb;	/* Size in MiB (can be very large) */
+	uint64_t max_seg_extents64;	/* Size in extents before the 32-bit clamp */
 	uint32_t max_seg_extents;	/* Size in extents (limited to 32-bit) */
 	uint32_t max_aligned_extents;	/* Stripe size aligned extents */
 	uint32_t segment_extents;	/* Segment size in extents */
@@ -9185,7 +9188,9 @@ static int _split_large_segments_for_pvmove(struct cmd_context *cmd,
 		return 1; /* No limit configured */
 
 	/* Convert MiB to extents (always at least 1 extent), round down */
-	max_seg_extents = (max_seg_size_mb << (20 - SECTOR_SHIFT)) / extent_size;
+	max_seg_extents64 = (max_seg_size_mb << (20 - SECTOR_SHIFT)) / extent_size;
+	max_seg_extents = max_seg_extents64 > MAX_EXTENT_COUNT ? MAX_EXTENT_COUNT
+							       : (uint32_t) max_seg_extents64;
 	if (!max_seg_extents)
 		max_seg_extents = 1;
 	log_debug("Pvmove max segment size: %s (%u extent(s)).",
@@ -9881,16 +9886,22 @@ static struct logical_volume *_lv_create_an_lv(struct volume_group *vg,
 		}
 
 		if (seg_is_thin_volume(lp)) {
-			/* Validate volume size to to align on chunk for small extents */
+			uint32_t aligned_extents;
+
 			size = first_seg(pool_lv)->chunk_size;
-			if (size > vg->extent_size) {
+			/* A zero-sized thin volume has no extent to align */
+			if (size > vg->extent_size && lp->extents) {
 				/* Align extents on chunk boundary size */
-				size = ((uint64_t)vg->extent_size * lp->extents + size - 1) /
-					size * size / vg->extent_size;
-				if (size != lp->extents) {
+				const uint64_t wanted = (uint64_t) vg->extent_size * lp->extents;
+
+				if (!(aligned_extents = extents_from_size_quiet(cmd,
+									 dm_round_up(wanted, size),
+									 vg->extent_size)))
+					return_NULL;
+				if (aligned_extents != lp->extents) {
 					log_print_unless_silent("Rounding size (%u extents) up to chunk boundary "
-								"size (%u extents).", lp->extents, size);
-					lp->extents = size;
+								"size (%u extents).", lp->extents, aligned_extents);
+					lp->extents = aligned_extents;
 				}
 			}
 

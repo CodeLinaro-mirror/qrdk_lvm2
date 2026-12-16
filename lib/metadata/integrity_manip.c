@@ -99,20 +99,21 @@ static uint64_t _lv_size_bytes_to_integrity_meta_bytes(uint64_t lv_size_bytes, u
 
 /*
  * Number of VG extents needed by the integrity metadata LV that sits next to
- * an image holding @extents data extents.  Round up: a fractional extent
- * cannot be allocated, and the metadata LV must not be smaller than what the
- * journal needs.
+ * an image holding @extents data extents.  The metadata size is rounded up to
+ * whole extents by extents_from_size_quiet(), which refuses a count that no LV
+ * could be allocated with but does not report the rounding: the size is
+ * computed, not requested.  A fractional extent cannot be allocated, and the
+ * metadata LV must not be smaller than what the journal needs.
  */
-static uint32_t _get_integrity_meta_extents(uint32_t extents, uint32_t extent_size,
-					    uint32_t journal_sectors)
+static uint32_t _get_integrity_meta_extents(struct cmd_context *cmd, uint32_t extents,
+					    uint32_t extent_size, uint32_t journal_sectors)
 {
-	uint64_t meta_bytes, meta_sectors;
+	uint64_t meta_bytes;
 	uint64_t lv_size_bytes = (uint64_t) extents * extent_size * SECTOR_SIZE;
 
 	meta_bytes = _lv_size_bytes_to_integrity_meta_bytes(lv_size_bytes, journal_sectors, extent_size);
-	meta_sectors = meta_bytes / SECTOR_SIZE;
 
-	return dm_div_up(meta_sectors, extent_size);
+	return extents_from_size_quiet(cmd, meta_bytes / SECTOR_SIZE, extent_size);
 }
 
 /*
@@ -184,8 +185,9 @@ static int _raid_integrity_request_fits(const struct volume_group *vg,
 							   region_size, extent_size);
 	}
 
-	imeta_per_image = _get_integrity_meta_extents(data_per_image, extent_size,
-						      journal_sectors);
+	if (!(imeta_per_image = _get_integrity_meta_extents(vg->cmd, data_per_image,
+							   extent_size, journal_sectors)))
+		return 0;
 
 	per_image_need = (uint64_t) data_per_image + rmeta_per_image + imeta_per_image;
 	per_image_free = free_pe / images;
@@ -282,7 +284,10 @@ static int _lv_create_integrity_metadata(struct cmd_context *cmd,
 		return 0;
 	}
 
-	lp_meta.extents = _get_integrity_meta_extents(lp->extents, vg->extent_size, settings->journal_sectors);
+	if (!(lp_meta.extents = _get_integrity_meta_extents(cmd, lp->extents, vg->extent_size,
+							    settings->journal_sectors)))
+		return_0;
+
 	meta_sectors = (uint64_t) lp_meta.extents * vg->extent_size;
 
 	log_verbose("Creating integrity metadata LV %s with size %s.",
@@ -313,7 +318,6 @@ int lv_extend_integrity_in_raid(struct logical_volume *lv, struct dm_list *pvh)
 	struct logical_volume *lv_imeta;
 	struct dm_list allocatable_pvs;
 	struct dm_list *use_pvh;
-	uint64_t prev_meta_sectors;
 	uint32_t meta_extents, prev_meta_extents;
 	uint32_t area_count, s;
 
@@ -351,11 +355,12 @@ int lv_extend_integrity_in_raid(struct logical_volume *lv, struct dm_list *pvh)
 		 * short of what the journal needs when the extent size does
 		 * not divide the 4MB accounting unit.
 		 */
-		meta_extents = _get_integrity_meta_extents(lv_iorig->le_count, vg->extent_size,
-							   seg_image->integrity_settings.journal_sectors);
+		if (!(meta_extents = _get_integrity_meta_extents(cmd, lv_iorig->le_count,
+								 vg->extent_size,
+								 seg_image->integrity_settings.journal_sectors)))
+			return_0;
 
-		prev_meta_sectors = lv_imeta->size;
-		prev_meta_extents = prev_meta_sectors / vg->extent_size;
+		prev_meta_extents = lv_imeta->le_count;
 
 		if (meta_extents <= prev_meta_extents) {
 			log_debug("extend not needed for imeta LV %s", lv_imeta->name);
@@ -816,7 +821,7 @@ int lv_add_integrity_to_raid(struct logical_volume *lv, struct dm_integrity_sett
 		memset(&lp, 0, sizeof(lp));
 		lp.lv_name = lv_image->name;
 		lp.pvh = use_pvh;
-		lp.extents = lv_image->size / vg->extent_size;
+		lp.extents = lv_image->le_count;
 
 		if (!_lv_create_integrity_metadata(cmd, vg, &lp, settings, &meta_lv))
 			goto_bad;

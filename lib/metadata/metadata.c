@@ -1137,16 +1137,35 @@ bad:
 	return NULL;
 }
 
-/* Rounds up by default */
+/* Rounds up by default, and says so: for a size the user asked for */
 uint32_t extents_from_size(struct cmd_context *cmd, uint64_t size,
 			   uint32_t extent_size)
 {
-	if (size % extent_size) {
-		size += extent_size - size % extent_size;
-		log_print_unless_silent("Rounding up size to full physical extent %s",
-			  		display_size(cmd, size));
+	uint64_t rounded;
+
+	/*
+	 * A size past the limit is not rounded here: extents_from_size_quiet()
+	 * reports it, and size + extent_size - 1 would wrap first.
+	 */
+	if (size <= (uint64_t) MAX_EXTENT_COUNT * extent_size) {
+		rounded = dm_round_up(size, (uint64_t) extent_size);
+		if (rounded != size)
+			log_print_unless_silent("Rounding up size to full physical extent %s",
+						display_size(cmd, rounded));
 	}
 
+	return extents_from_size_quiet(cmd, size, extent_size);
+}
+
+/*
+ * Rounds up without reporting it: for a size the code computed rather than one
+ * the user asked for.  Still refuses a count that no LV could be allocated
+ * with, and returns 0 when it does.
+ */
+uint32_t extents_from_size_quiet(struct cmd_context *cmd, uint64_t size,
+				 uint32_t extent_size)
+{
+	/* Check before rounding: size + extent_size - 1 wraps at the top. */
 	if (size > (uint64_t) MAX_EXTENT_COUNT * extent_size) {
 		log_error("Volume too large (%s) for extent size %s. "
 			  "Upper limit is less than %s.",
@@ -1156,6 +1175,9 @@ uint32_t extents_from_size(struct cmd_context *cmd, uint64_t size,
 				       extent_size));
 		return 0;
 	}
+
+	if (size % extent_size)
+		size += extent_size - size % extent_size;
 
 	return (uint32_t) (size / extent_size);
 }
