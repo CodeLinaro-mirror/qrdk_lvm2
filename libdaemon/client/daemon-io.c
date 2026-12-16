@@ -32,7 +32,7 @@
  */
 int buffer_read(int fd, struct buffer *buffer) {
 	struct pollfd pfd = { .fd = fd, .events = POLLIN };
-	int result;
+	ssize_t result;
 
 	if (!buffer_realloc(buffer, 32)) /* ensure we have some space */
 		return 0;
@@ -40,7 +40,7 @@ int buffer_read(int fd, struct buffer *buffer) {
 	while (1) {
 		result = read(fd, buffer->mem + buffer->used, buffer->allocated - buffer->used);
 		if (result > 0) {
-			buffer->used += result;
+			buffer->used += (size_t) result;
 			if (buffer->used >= 4 && !strncmp((buffer->mem) + buffer->used - 4, "\n##\n", 4)) {
 				buffer->used -= 4;
 				buffer->mem[buffer->used] = 0;
@@ -77,14 +77,16 @@ int buffer_write(int fd, const struct buffer *buffer) {
 	static const struct buffer _terminate = { .mem = (char *) "\n##\n", .used = 4 };
 	struct pollfd pfd = { .fd = fd, .events = POLLOUT };
 	const struct buffer *use;
-	int done, written, result;
+	int done;
+	size_t written;
+	ssize_t result;
 
 	for (done = 0; done < 2; ++done) {
 		use = (done == 0) ? buffer : &_terminate;
 		for (written = 0; written < use->used;) {
 			result = write(fd, use->mem + written, use->used - written);
 			if (result > 0)
-				written += result;
+				written += (size_t) result;
 			else if (result < 0 && (errno == EAGAIN ||
 						errno == EINTR || errno == EIO)) {
 				/* ignore the result, this is just a glorified sleep */

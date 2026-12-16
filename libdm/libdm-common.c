@@ -1342,7 +1342,7 @@ int get_dev_node_read_ahead(const char *dev_name, uint32_t major, uint32_t minor
 {
 	char path0[PATH_MAX];
 	char buf[24];
-	int len;
+	ssize_t len;
 	int r = 1;
 	int fd;
 	long read_ahead_long = 0;

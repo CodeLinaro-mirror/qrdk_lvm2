@@ -60,7 +60,7 @@ daemon_handle daemon_open(daemon_info i)
 	h.protocol = daemon_reply_str(r, "protocol", NULL);
 	if (h.protocol)
 		h.protocol = strdup(h.protocol); /* keep around */
-	h.protocol_version = daemon_reply_int(r, "version", 0);
+	h.protocol_version = (int) daemon_reply_int(r, "version", 0);
 
 	if (i.protocol && (!h.protocol || strcmp(h.protocol, i.protocol))) {
 		log_error("Daemon %s: requested protocol %s != %s",
