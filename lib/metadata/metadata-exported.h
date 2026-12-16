@@ -984,7 +984,7 @@ struct vdo_convert_params {
 	struct dm_vdo_target_params vdo_params; /* VDO parameters for vdoformat */
 	const char *lv_name;
 	uint32_t virtual_extents;
-	uint64_t header_size;
+	uint32_t header_size;
 	activation_change_t activate;
 	int do_zero;
 	int do_wipe_signatures; /* Used for wiping VDO backend volume */
@@ -1067,7 +1067,7 @@ struct lvcreate_params {
 	int approx_alloc;     /* all */
 	alloc_policy_t alloc; /* all */
 	struct vdo_convert_params vcp;
-	uint64_t vdo_pool_header_size; /* VDO */
+	uint32_t vdo_pool_header_size; /* VDO */
 
 	int raidintegrity;
 	const char *raidintegritymode;
@@ -1419,13 +1419,13 @@ int convert_vdo_pool_lv(struct logical_volume *data_lv,
 			const struct dm_vdo_target_params *vtp,
 			uint32_t *virtual_extents,
 			int format,
-			uint64_t vdo_pool_header_size);
+			uint32_t vdo_pool_header_size);
 struct logical_volume *convert_vdo_lv(struct logical_volume *lv,
 				      const struct vdo_convert_params *vcp);
 int set_vdo_write_policy(enum dm_vdo_write_policy *vwp, const char *policy);
 int fill_vdo_target_params(struct cmd_context *cmd,
 			   struct dm_vdo_target_params *vtp,
-			   uint64_t *vdo_pool_header_size,
+			   uint32_t *vdo_pool_header_size,
 			   struct profile *profile);
 struct vdo_pool_size_config {
 	uint64_t physical_size;
