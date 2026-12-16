@@ -5368,8 +5368,8 @@ static int _striped_to_raid0_move_segs_to_raid0_lvs(struct logical_volume *lv,
 			/* Allocate a data LV segment with one area for each segment in the striped LV */
 			if (!(seg_new = alloc_lv_segment(segtype, dlv,
 							 le, seg_from->area_len,
-							 status,
-							 0, 0 /* stripe_size */, NULL, 1 /* area_count */,
+							 0 /* reshape_len */,
+							 status, 0 /* stripe_size */, NULL, 1 /* area_count */,
 							 seg_from->area_len, 0,
 							 0 /* chunk_size */, 0 /* region_size */, 0, NULL)))
 				return_0;
