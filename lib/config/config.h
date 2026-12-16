@@ -21,6 +21,9 @@
 
 /* 16 bits: 3 bits for major, 4 bits for minor, 9 bits for patchlevel */
 /* FIXME Max LVM version supported: 7.15.511. Extend bits when needed. */
+#define VSN_MAX_MAJOR		7
+#define VSN_MAX_MINOR		15
+#define VSN_MAX_PATCHLEVEL	511
 #define vsn(major, minor, patchlevel) ((major) << 13 | (minor) << 9 | (patchlevel))
 
 struct cmd_context;
