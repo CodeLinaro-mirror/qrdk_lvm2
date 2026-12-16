@@ -157,7 +157,7 @@ static uint64_t _uds_index_blocks(unsigned index_memory_mb, int use_sparse)
 	uint64_t pages_per_volume, bytes_per_volume, volume_blocks;
 	uint64_t vi_save_bytes, vi_blocks;
 	unsigned page_map_blocks, open_chapter_blocks;
-	unsigned save_blocks;
+	uint64_t save_blocks;
 
 	/* Map memory config to chapters and records-per-page */
 	if (index_memory_mb <= 256) {
