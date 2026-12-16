@@ -127,7 +127,18 @@ static int _get_vsn(struct cmd_context *cmd, uint16_t *version_int)
 		return 0;
 	}
 
-	*version_int = vsn(major, minor, patchlevel);
+	/*
+	 * vsn() packs the three numbers into 3, 4 and 9 bits, so refuse a
+	 * version that the packing cannot hold instead of wrapping it into a
+	 * different version.
+	 */
+	if (major > VSN_MAX_MAJOR || minor > VSN_MAX_MINOR ||
+	    patchlevel > VSN_MAX_PATCHLEVEL) {
+		log_error("Version %s is too high for the version encoding.", vsn);
+		return 0;
+	}
+
+	*version_int = (uint16_t) vsn(major, minor, patchlevel);
 	return 1;
 }
 
