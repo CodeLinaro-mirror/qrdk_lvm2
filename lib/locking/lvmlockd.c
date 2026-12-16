@@ -355,7 +355,12 @@ static int _lockd_result(struct cmd_context *cmd, const char *req_name, daemon_r
 		return 0;
 	}
 
-	reply_result = daemon_reply_int(reply, "op_result", NO_LOCKD_RESULT);
+	/*
+	 * op_result is an int in lvmlockd (act->result) and *result is an
+	 * int here, so narrow the int64_t the reply API returns back to the
+	 * width the daemon wrote the value with.
+	 */
+	reply_result = (int) daemon_reply_int(reply, "op_result", NO_LOCKD_RESULT);
 	if (reply_result == NO_LOCKD_RESULT) {
 		log_error("lockd %s result: no op_result", req_name);
 		return 0;
