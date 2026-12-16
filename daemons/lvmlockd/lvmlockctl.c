@@ -54,7 +54,7 @@ static int dump_len;
 static struct sockaddr_un dump_addr;
 static socklen_t dump_addrlen;
 
-daemon_handle _lvmlockd;
+static daemon_handle _lvmlockd;
 
 #define log_error(fmt, args...) \
 do { \
@@ -707,7 +707,9 @@ static int setup_dump_socket(void)
 	dump_addr.sun_family = AF_LOCAL;
 	strncpy(&dump_addr.sun_path[1], DUMP_SOCKET_NAME,
 		sizeof(dump_addr.sun_path) - 2);
-	dump_addrlen = sizeof(sa_family_t) + strlen(dump_addr.sun_path+1) + 1;
+	/* the path is a sun_path, so the length fits socklen_t */
+	dump_addrlen = (socklen_t) (sizeof(sa_family_t) +
+				    strlen(dump_addr.sun_path+1) + 1);
 
 	rv = bind(s, (struct sockaddr *) &dump_addr, dump_addrlen);
 	if (rv < 0) {
@@ -761,8 +763,11 @@ static int do_dump(const char *req_name)
 	memset(dump_buf, 0, sizeof(dump_buf));
 
 	for (count = 0; count < dump_len; count += rv) {
-		rv = recvfrom(fd, dump_buf + count, dump_len - count, MSG_WAITALL,
-			      (struct sockaddr *)&dump_addr, &dump_addrlen);
+		/* cannot exceed the bytes requested, which is an int */
+		rv = (int) recvfrom(fd, dump_buf + count, dump_len - count,
+				    MSG_WAITALL,
+				    (struct sockaddr *)&dump_addr,
+				    &dump_addrlen);
 		if (rv == 0) {
 			log_error("recvfrom connection closed.");
 			rv = -1;
@@ -923,7 +928,8 @@ static void _run_command_pipe(const char *cmd_str, pid_t *pid_out, FILE **fp_out
 	for (i = 0; i < MAX_AV_COUNT + 1; i++)
 		av[i] = NULL;
 
-	cmd_len = strlen(cmd_str);
+	/* the command is built in a PATH_MAX buffer by the callers */
+	cmd_len = (int) strlen(cmd_str);
 
 	memset(&arg, 0, sizeof(arg));
 	arg_len = 0;
