@@ -114,7 +114,8 @@ static int _lvcreate_name_params(struct cmd_context *cmd,
 					lp->create_pool = 1;
 				}
 			}
-			(*pargv)++, (*pargc)--;
+			(*pargv)++;
+			(*pargc)--;
 		}
 
 		if (!lp->vg_name &&
@@ -154,7 +155,8 @@ static int _lvcreate_name_params(struct cmd_context *cmd,
 			return 0;
 		}
 
-		(*pargv)++, (*pargc)--;
+		(*pargv)++;
+		(*pargc)--;
 	} else if ((seg_is_pool(lp) || seg_is_thin(lp) || seg_is_vdo(lp)) && argc) {
 		/* argv[0] might be [/dev.../]vg or [/dev../]vg/pool */
 
@@ -186,7 +188,8 @@ static int _lvcreate_name_params(struct cmd_context *cmd,
 				return 0;
 			}
 		}
-		(*pargv)++, (*pargc)--;
+		(*pargv)++;
+		(*pargc)--;
 	} else {
 		/*
 		 * If VG not on command line, try environment default.
@@ -207,7 +210,8 @@ static int _lvcreate_name_params(struct cmd_context *cmd,
 			if (!_set_vg_name(lp, vg_name))
 				return_0;
 
-			(*pargv)++, (*pargc)--;
+			(*pargv)++;
+			(*pargc)--;
 		}
 	}
 
