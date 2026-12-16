@@ -223,11 +223,12 @@ static int _check_message_id(struct dm_event_daemon_message *msg)
 static int _daemon_read(struct dm_event_fifos *fifos,
 			struct dm_event_daemon_message *msg)
 {
-	unsigned bytes = 0;
+	size_t bytes = 0;
 	int ret, i;
+	ssize_t n;
 	struct pollfd pfd = { .fd = fifos->server, .events = POLLIN };
-	size_t size = 2 * sizeof(uint32_t);	/* status + size */
-	uint32_t *header = alloca(size);
+	uint32_t header[2];	/* status + size */
+	size_t size = sizeof(header);
 	char *buf = (char *)header;
 
 	/* coverity[tainted_scalar] message size comes from the root-owned dmeventd daemon */
@@ -249,8 +250,8 @@ static int _daemon_read(struct dm_event_fifos *fifos,
 			goto bad;
 		}
 
-		ret = read(fifos->server, buf + bytes, size - bytes);
-		if (ret < 0) {
+		n = read(fifos->server, buf + bytes, size - bytes);
+		if (n < 0) {
 			if ((errno == EINTR) || (errno == EAGAIN))
 				continue;
 
@@ -258,8 +259,8 @@ static int _daemon_read(struct dm_event_fifos *fifos,
 			goto bad;
 		}
 
-		bytes += ret;
-		if (!msg->data && (bytes == 2 * sizeof(uint32_t))) {
+		bytes += (size_t) n;
+		if (!msg->data && (bytes == sizeof(header))) {
 			msg->cmd = ntohl(header[0]);
 			bytes = 0;
 
@@ -300,6 +301,7 @@ static int _daemon_write(struct dm_event_fifos *fifos,
 {
 	int ret;
 	int retries = 0;
+	ssize_t n;
 	struct pollfd pfd;
 	size_t bytes = 0;
 	size_t size;
@@ -338,8 +340,8 @@ static int _daemon_write(struct dm_event_fifos *fifos,
 		}
 		if (ret == 0)
 			break;
-		ret = read(fifos->server, drainbuf, sizeof(drainbuf));
-		if (ret < 0) {
+		n = read(fifos->server, drainbuf, sizeof(drainbuf));
+		if (n < 0) {
 			if ((errno == EINTR) || (errno == EAGAIN))
 				continue;
 			log_error("Unable to talk to event daemon.");
@@ -368,8 +370,8 @@ static int _daemon_write(struct dm_event_fifos *fifos,
 		}
 
 		retries = 0;
-		ret = write(fifos->client, buf + bytes, size - bytes);
-		if (ret < 0) {
+		n = write(fifos->client, buf + bytes, size - bytes);
+		if (n < 0) {
 			if ((errno == EINTR) || (errno == EAGAIN))
 				continue;
 
@@ -377,7 +379,7 @@ static int _daemon_write(struct dm_event_fifos *fifos,
 			goto out;
 		}
 
-		bytes += ret;
+		bytes += (size_t) n;
 	}
 
 out:

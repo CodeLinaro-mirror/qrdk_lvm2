@@ -56,7 +56,7 @@ static int _fetch_string(char **ptr, char **src, const int delimiter)
 				log_error("Failed to fetch item %s.", *src);
 				ret = 0; /* Allocation fail */
 			}
-			*p = delimiter;
+			*p = (char) delimiter;
 			*src = p;
 		}
 		(*src)++; /* Skip delimiter, next field */
