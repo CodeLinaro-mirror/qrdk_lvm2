@@ -5955,7 +5955,9 @@ static int setup_dump_socket(void)
 	dump_addr.sun_family = AF_LOCAL;
 	strncpy(&dump_addr.sun_path[1], DUMP_SOCKET_NAME,
 		sizeof(dump_addr.sun_path) - 2);
-	dump_addrlen = sizeof(sa_family_t) + strlen(dump_addr.sun_path+1) + 1;
+	/* the path is a sun_path, so the length fits socklen_t */
+	dump_addrlen = (socklen_t) (sizeof(sa_family_t) +
+				    strlen(dump_addr.sun_path+1) + 1);
 
 	return s;
 }
