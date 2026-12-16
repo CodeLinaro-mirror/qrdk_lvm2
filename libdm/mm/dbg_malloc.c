@@ -173,7 +173,7 @@ void dm_free_aux(void *p)
 	ptr = (char *) p + mb->length;
 	for (i = 0; i < sizeof(unsigned long); i++)
 		if (ptr[i] != (char) mb->id)
-			assert(!"Damage at far end of block");
+			assert(0 && "Damage at far end of block");
 
 	/* have we freed this before ? */
 	assert(mb->id != 0);
@@ -271,7 +271,7 @@ void dm_bounds_check_debug(void)
 		char *ptr = ((char *) (mb + 1)) + mb->length;
 		for (i = 0; i < sizeof(unsigned long); i++)
 			if (*ptr++ != (char) mb->id)
-				assert(!"Memory smash");
+				assert(0 && "Memory smash");
 
 		mb = mb->next;
 	}
