@@ -18,6 +18,15 @@ aux lvmconf 'devices/md_component_detection = 1'
 
 aux prepare_devs 4
 
+# The ext2 signature is detected only with blkid wiping support (blkid >=
+# 2.24 when LVM is built); without it the mounted dev is rejected when it
+# is opened exclusively instead.  The default of use_blkid_wiping tells
+# the two apart.
+have_blkid_wiping=0
+if test "1" = "$(lvm lvmconfig --typeconfig default --valuesonly allocation/use_blkid_wiping)" ; then
+	have_blkid_wiping=1
+fi
+
 if [[ "${LVM_TEST_LVM1:-0}" != 0 ]] ; then
 mdatypes='1 2'
 else
@@ -37,7 +46,11 @@ do
 	if mke2fs "$dev1"; then
 		mount "$dev1" mnt
 		not pvcreate -M$mdatype "$dev1" 2>err
-		grep "Aborted wiping of ext2" err
+		if test $have_blkid_wiping = 1 ; then
+			grep "Aborted wiping of ext2" err
+		else
+			grep "Can't open $dev1 exclusively.  Mounted filesystem?" err
+		fi
 		# with the wipe approved, the command still fails to
 		# exclusively open the mounted dev
 		not pvcreate -y -M$mdatype "$dev1" 2>err
