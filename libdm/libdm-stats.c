@@ -2114,8 +2114,7 @@ static char *_build_group_tag(struct dm_stats *dms, uint64_t group_id)
 	buf += r;
 	buflen -= r;
 
-	r = _stats_group_tag_fill(dms, regions, buf, buflen);
-	if (!r)
+	if (!_stats_group_tag_fill(dms, regions, buf, buflen))
 		goto_bad;
 
 	return aux_string;
@@ -4760,7 +4759,7 @@ static struct _extent *_stats_get_extents_for_file(struct dm_pool *mem, int fd,
 	struct fiemap *fiemap = NULL;
 	int eof = 0, nr_extents = 0;
 	struct _extent *extents;
-	unsigned long flags = 0;
+	uint32_t flags = 0;
 	uint64_t *buf;
 
 	/* grow temporary extent table in the pool */
@@ -4787,7 +4786,7 @@ static struct _extent *_stats_get_extents_for_file(struct dm_pool *mem, int fd,
 		/* start of ioctl loop - zero size and set count to bufsize */
 		fiemap->fm_length = ~0ULL;
 		fiemap->fm_flags = flags;
-		fiemap->fm_extent_count = *count;
+		fiemap->fm_extent_count = (uint32_t) *count;
 
 		/* get count-sized chunk of extents */
 		if (ioctl(fd, FS_IOC_FIEMAP, (unsigned long) fiemap) < 0) {

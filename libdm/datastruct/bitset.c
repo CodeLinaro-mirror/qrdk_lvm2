@@ -230,7 +230,7 @@ scan:
 		if (min_num_bits && (nmaskbits < min_num_bits))
 			nmaskbits = min_num_bits;
 
-		if (!(mask = dm_bitset_create(mem, nmaskbits)))
+		if (!(mask = dm_bitset_create(mem, (unsigned) nmaskbits)))
 			goto_bad;
 		str = start;
 		goto scan;

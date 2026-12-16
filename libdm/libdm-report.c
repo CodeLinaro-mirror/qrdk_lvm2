@@ -207,7 +207,7 @@ static const struct op_def _op_log[] = {
 struct selection_str_list {
 	struct dm_str_list str_list;
 	struct dm_regex *regex;
-	size_t regex_num_patterns;
+	unsigned regex_num_patterns;
 	unsigned type; /* either SEL_LIST_LS or SEL_LIST_SUBSET_LS with either SEL_AND or SEL_OR */
 };
 
@@ -3851,7 +3851,7 @@ static struct field_selection *_create_field_selection(struct dm_report *rh,
 	char *s;
 	const char *s_arr_single[2] = { 0 };
 	const char **s_arr;
-	size_t s_arr_size;
+	unsigned s_arr_size;
 	struct dm_str_list *sl;
 	size_t i;
 

@@ -2342,7 +2342,7 @@ out:
 
 static int _build_dev_string(char *devbuf, size_t bufsize, struct dm_tree_node *node)
 {
-	if (!dm_format_dev(devbuf, bufsize, node->info.major, node->info.minor)) {
+	if (!dm_format_dev(devbuf, (int) bufsize, node->info.major, node->info.minor)) {
 		log_error("Failed to format %s device number for %s as dm "
 			  "target (%u,%u)",
 			  node->name, node->uuid, node->info.major, node->info.minor);
@@ -2457,7 +2457,16 @@ static int _mirror_emit_segment_line(struct dm_task *dmt, struct load_segment *s
 	log_parm_count = 1;
 
 	/* [no]sync, block_on_error etc. */
-	log_parm_count += hweight32(seg->flags);
+	log_parm_count += hweight32((uint32_t) seg->flags);
+	/*
+	 * The flags are the ones dm_tree_node_add_mirror_target_log() took
+	 * as a uint32_t, so the cast drops nothing today; a flag above bit
+	 * 31 on this path would have to be counted here as well.  The
+	 * kernel reads this number as #log_params and consumes exactly
+	 * that many words after the log type, so it has to match what is
+	 * emitted below: nosync and sync share one word, and handle_errors
+	 * and corelog are subtracted right after.
+	 */
 
 	/* "handle_errors" is a feature arg now */
 	if (handle_errors)
