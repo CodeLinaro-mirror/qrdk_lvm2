@@ -1071,7 +1071,6 @@ int lvmdevices(struct cmd_context *cmd, int argc, char **argv)
 		const char *idtype_str = arg_str_value(cmd, deviceidtype_ARG, NULL);
 		const char *idname = NULL;
 		uint16_t idtype;
-		int match_count = 0;
 
 		if (arg_is_set(cmd, delid_ARG) && idtype_str)
 			idname = arg_str_value(cmd, delid_ARG, NULL);
@@ -1092,21 +1091,22 @@ int lvmdevices(struct cmd_context *cmd, int argc, char **argv)
 			log_warn("WARNING: To remove a device by name, use --deldev without --deviceidtype.");
 
 		/* idname may match multiple entries, e.g. partitions */
+		du = NULL;
 		dm_list_iterate_items(du2, &cmd->use_devices) {
 			if (!du2->idname || (du2->idtype != idtype) || strcmp(du2->idname, idname))
 				continue;
-			match_count++;
+
+			if (du) {
+				log_error("Multiple devices file entries have device_id %s %s, use --deldev <devname> without --deviceidtype.",
+					  idtype_str, idname);
+				goto_bad;
+			}
+
 			du = du2;
 		}
 
-		if (!match_count) {
+		if (!du) {
 			log_error("No devices file entry with device id %s %s.", idtype_str, idname);
-			goto_bad;
-		}
-
-		if (match_count > 1) {
-			log_error("Multiple devices file entries have device_id %s %s, use --deldev <devname> without --deviceidtype.",
-				  idtype_str, idname);
 			goto_bad;
 		}
 
