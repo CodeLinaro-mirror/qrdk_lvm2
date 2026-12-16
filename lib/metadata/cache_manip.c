@@ -215,13 +215,25 @@ int update_cache_pool_params(struct cmd_context *cmd,
 
 	*chunk_size_calc_policy = CHUNK_SIZE_CALC_POLICY_UNSELECTED;
 
+	/*
+	 * The minimum is the chunk size that keeps the pool under max_chunks.
+	 * Above the largest chunk the target accepts no chunk size works, so
+	 * refuse the pool before reporting the size it would need.
+	 */
+	if (min_chunk_size > DM_CACHE_MAX_DATA_BLOCK_SIZE) {
+		log_error("Chunk size %s is too large for a cache pool of %s.",
+			  display_size(cmd, min_chunk_size),
+			  display_size(cmd, pool_data_size));
+		return 0;
+	}
+
 	if (!*chunk_size) {
 		if (!(*chunk_size = find_config_tree_int(cmd, allocation_cache_pool_chunk_size_CFG,
 							 profile) * 2)) {
 			*chunk_size = get_default_allocation_cache_pool_chunk_size_CFG(cmd,
 										       profile);
 			/* Use power-of-2 for min chunk size when unspecified */
-			min_chunk_size = UINT64_C(1) << (32 - clz(min_chunk_size - 1));
+			min_chunk_size = round_up_pow2((unsigned) min_chunk_size);
 		}
 		if (*chunk_size < min_chunk_size) {
 			/*
@@ -233,7 +245,7 @@ int update_cache_pool_params(struct cmd_context *cmd,
 						display_size(cmd, min_chunk_size),
 						display_size(cmd, *chunk_size),
 						max_chunks);
-			*chunk_size = min_chunk_size;
+			*chunk_size = (uint32_t) min_chunk_size;
 		} else
 			log_verbose("Setting chunk size to %s.",
 				    display_size(cmd, *chunk_size));
