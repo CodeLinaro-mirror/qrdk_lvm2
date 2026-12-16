@@ -5281,7 +5281,7 @@ static int _lockd_set_general(struct cmd_context *cmd, struct volume_group *vg,
 		      const char *set_args, int global_mode, const char *opts,
 		      int *gl_enabled, uint64_t *our_key_held)
 {
-	daemon_reply reply;
+	daemon_reply reply = { 0 };
 	const char *reply_str;
 	const char *vg_lock_args = NULL;
 	const char *setcmd = set_args ? "setlockargs" : "locksettings";
