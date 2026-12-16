@@ -2099,8 +2099,7 @@ static char *_build_group_tag(struct dm_stats *dms, uint64_t group_id)
 	buf += r;
 	buflen -= r;
 
-	r = _stats_group_tag_fill(dms, regions, buf, buflen);
-	if (!r)
+	if (!_stats_group_tag_fill(dms, regions, buf, buflen))
 		goto_bad;
 
 	return aux_string;
@@ -4552,7 +4551,7 @@ static int _stats_resize_group(struct dm_stats *dms,
 static int _stats_group_file_regions(struct dm_stats *dms, uint64_t *region_ids,
 				     uint64_t count, const char *alias)
 {
-	dm_bitset_t regions = dm_bitset_create(dms->mem, dms->nr_regions);
+	dm_bitset_t regions = dm_bitset_create(dms->mem, (unsigned) dms->nr_regions);
 	uint64_t i, group_id = DM_STATS_GROUP_NOT_PRESENT;
 	char *members = NULL;
 	size_t buflen;
@@ -4581,7 +4580,7 @@ static int _stats_group_file_regions(struct dm_stats *dms, uint64_t *region_ids,
 	 * overlaps should not be possible: overlapping file extents
 	 * returned by FIEMAP imply a kernel bug or a corrupt fs.
 	 */
-	if (!_stats_group_check_overlap(dms, regions, count))
+	if (!_stats_group_check_overlap(dms, regions, (int) count))
 		log_very_verbose("Creating group with overlapping regions.");
 
 	if (!_stats_create_group(dms, regions, alias, &group_id))
@@ -4737,7 +4736,7 @@ static struct _extent *_stats_get_extents_for_file(struct dm_pool *mem, int fd,
 	struct fiemap *fiemap = NULL;
 	int eof = 0, nr_extents = 0;
 	struct _extent *extents;
-	unsigned long flags = 0;
+	uint32_t flags = 0;
 	uint64_t *buf;
 
 	/* grow temporary extent table in the pool */
@@ -4764,7 +4763,7 @@ static struct _extent *_stats_get_extents_for_file(struct dm_pool *mem, int fd,
 		/* start of ioctl loop - zero size and set count to bufsize */
 		fiemap->fm_length = ~0ULL;
 		fiemap->fm_flags = flags;
-		fiemap->fm_extent_count = *count;
+		fiemap->fm_extent_count = (uint32_t) *count;
 
 		/* get count-sized chunk of extents */
 		if (ioctl(fd, FS_IOC_FIEMAP, (unsigned long) fiemap) < 0) {
