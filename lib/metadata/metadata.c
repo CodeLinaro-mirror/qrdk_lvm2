@@ -263,9 +263,9 @@ void set_pe_align_offset(struct physical_volume *pv, uint64_t data_alignment_off
 		goto out;
 
 	if (find_config_tree_bool(pv->fmt->cmd, devices_data_alignment_offset_detection_CFG, NULL)) {
-		int align_offset = dev_alignment_offset(pv->fmt->cmd->dev_types, pv->dev);
+		unsigned long align_offset = dev_alignment_offset(pv->fmt->cmd->dev_types, pv->dev);
 		/* must handle a -1 alignment_offset; means dev is misaligned */
-		if (align_offset < 0)
+		if (align_offset > INT_MAX)
 			align_offset = 0;
 		pv->pe_align_offset = align_offset;
 	}
@@ -569,7 +569,7 @@ int validate_vg_rename_params(struct cmd_context *cmd,
 			      const char *vg_name_old,
 			      const char *vg_name_new)
 {
-	unsigned length;
+	size_t length;
 	char *dev_dir;
 
 	dev_dir = cmd->dev_dir;
@@ -578,7 +578,7 @@ int validate_vg_rename_params(struct cmd_context *cmd,
 	/* Check sanity of new name */
 	if (strlen(vg_name_new) > NAME_LEN - length - 2) {
 		log_error("New volume group path exceeds maximum length "
-			  "of %u.", NAME_LEN - length - 2);
+			  "of %zu.", NAME_LEN - length - 2);
 		return 0;
 	}
 

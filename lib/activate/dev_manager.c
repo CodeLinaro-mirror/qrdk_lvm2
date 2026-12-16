@@ -1294,7 +1294,7 @@ int add_linear_area_to_dtree(struct dm_tree_node *node, uint64_t size, uint32_t 
 }
 
 static dm_percent_range_t _combine_percent(dm_percent_t a, dm_percent_t b,
-					   uint32_t numerator, uint32_t denominator)
+					   uint64_t numerator, uint64_t denominator)
 {
 	if (a == LVM_PERCENT_MERGE_FAILED || b == LVM_PERCENT_MERGE_FAILED)
 		return LVM_PERCENT_MERGE_FAILED;

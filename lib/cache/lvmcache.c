@@ -57,9 +57,8 @@ struct lvmcache_vginfo {
 	struct dm_list pvsummaries; /* pv_list taken directly from vgsummary */
 	const struct format_type *fmt;
 	char *vgname;		/* "" == orphan */
-	uint32_t status;
+	uint64_t status;
 	char vgid[ID_LEN + 1];
-	char _padding[7];
 	char *creation_host;
 	char *system_id;
 	char *lock_type;
@@ -2052,7 +2051,7 @@ static int _lvmcache_update_vgname(struct cmd_context *cmd,
 	return 1;
 }
 
-static int _lvmcache_update_vgstatus(struct lvmcache_info *info, uint32_t vgstatus,
+static int _lvmcache_update_vgstatus(struct lvmcache_info *info, uint64_t vgstatus,
 				     const char *creation_host, const char *lock_type,
 				     const char *system_id)
 {
@@ -3084,13 +3083,13 @@ void lvmcache_get_max_name_lengths(struct cmd_context *cmd,
 
 	dm_list_iterate_items(vginfo, &_vginfos) {
 		if (!is_orphan_vg(vginfo->vgname)) {
-			len = strlen(vginfo->vgname);
+			len = (unsigned) strlen(vginfo->vgname);
 			if (*vg_max_name_len < len)
 				*vg_max_name_len = len;
 		}
 
 		dm_list_iterate_items(info, &vginfo->infos) {
-			len = strlen(dev_name(info->dev));
+			len = (unsigned) strlen(dev_name(info->dev));
 			if (*pv_max_name_len < len)
 				*pv_max_name_len = len;
 		}

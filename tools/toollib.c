@@ -76,7 +76,7 @@ static int _dev_args_list_create(struct cmd_context *cmd, int argc, char **argv,
 	struct device_arg *da;
 	struct device *dev;
 	char *name;
-	unsigned i;
+	int i;
 
 	dm_list_init(devs);
 
