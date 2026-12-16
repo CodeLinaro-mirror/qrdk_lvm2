@@ -7218,7 +7218,8 @@ static int _takeover_from_raid10_to_striped(TAKEOVER_FN_ARGS)
 
 static unsigned _segtype_ix(const struct segment_type *segtype, uint32_t area_count)
 {
-	int i = 2, j;
+	int i = 2;
+	uint64_t j;
 
 	/* Linear special case */
 	if (segtype_is_striped_target(segtype)) {

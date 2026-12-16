@@ -562,9 +562,9 @@ static bool _wait_specific(struct blkio_block *b)
 	return !_test_flags(b, BF_IO_PENDING);
 }
 
-static unsigned _writeback(struct blkio *bio, unsigned count)
+static uint64_t _writeback(struct blkio *bio, uint64_t count)
 {
-	unsigned actual = 0;
+	uint64_t actual = 0;
 	struct blkio_block *b, *tmp;
 
 	dm_list_iterate_items_gen_safe (b, tmp, &bio->dirty, list) {
