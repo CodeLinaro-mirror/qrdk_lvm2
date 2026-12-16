@@ -5,7 +5,9 @@
 #
 # Shared by shared-vg-contention-pr.sh (PR claim in lvmlockd global
 # mode 2), shared-vg-contention-gl2.sh (GL2LK fallback in global mode
-# 2) and shared-vg-contention-gl1.sh (GLLK in global mode 1).
+# 2), shared-vg-contention-gl1.sh (GLLK in global mode 1) and
+# local-vg-contention-full.sh (PR claim with persistent_reservations=full
+# and no lvmlockd, racing local VGs).
 #
 # Every scenario races one dev args command (pvcreate, pvremove,
 # vgcreate, vgextend, pvchange, pvresize) between all nodes, using the
@@ -47,6 +49,13 @@
 resync_dev() {
     :
 }
+
+# Options used by the raced VG creation: the default --shared fits the
+# lvmlockd tests; a test racing local VGs overrides this (e.g.
+# --setpersist n) and sets vg_lockstart=0, since local VGs have no
+# lockspaces to start.
+vgcreate_opts="--shared"
+vg_lockstart=1
 
 #
 # pv_uuid_of <node_num> <dev>
@@ -110,6 +119,8 @@ check_vg_pv_count() {
 #
 lockstart_vg_all() {
     local vg=$1 i
+
+    [ "$vg_lockstart" = "1" ] || return 0
 
     for i in $(seq 1 10); do
         nodep "vgchange --lockstart $vg" && return 0
@@ -300,10 +311,10 @@ race_pvremove() {
 race_vgcreate() {
     local vg=$1 d=$2
 
-    nodep "vgcreate --shared $vg $d" || true
+    nodep "vgcreate $vgcreate_opts $vg $d" || true
     if [ "$NODEP_SUCCESS_COUNT" -eq 0 ]; then
         check_residue $d
-        node1 "vgcreate --shared $vg $d"
+        node1 "vgcreate $vgcreate_opts $vg $d"
     else
         assert_count 1 $((CLUSTER_NUM_NODES - 1)) "vgcreate race on $d"
     fi
@@ -365,7 +376,7 @@ cross_pvcreate_vs_vgcreate() {
     local n name
 
     for n in $(seq 2 $CLUSTER_NUM_NODES); do
-        pairs+=("$n:sleep 1; vgcreate --shared $vg $d")
+        pairs+=("$n:sleep 1; vgcreate $vgcreate_opts $vg $d")
     done
     nodepp "${pairs[@]}" || true
 
@@ -377,7 +388,7 @@ cross_pvcreate_vs_vgcreate() {
     if [ "$name" != "$vg" ]; then
         # nobody created the VG (PR back-off): the device is either
         # blank or an orphan PV; vgcreate resolves either way
-        node1 "vgcreate --shared $vg $d"
+        node1 "vgcreate $vgcreate_opts $vg $d"
     fi
 
     resync_dev $d

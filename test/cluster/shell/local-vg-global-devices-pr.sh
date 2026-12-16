@@ -8,9 +8,12 @@
 #
 # - pvcreate/pvremove on PR-capable devs take and release the global PR
 #   (the generation 0 key derived from host_id)
+# - pvresize and pvchange --uuid of an orphan PV take and release the
+#   global PR
 # - a PR key registered on a dev by another host prevents the dev from
 #   being used: the command fails before writing anything, so no PV is
-#   created on any of the command's devs
+#   created on any of the command's devs (pvcreate, vgcreate, vgextend,
+#   pvchange --uuid, pvresize)
 # - a dev that does not support PR (here a loop device) is used without
 #   protection between hosts, and the command succeeds
 # - a command using both PR-capable and non-PR devs fails: when PR is
@@ -18,6 +21,13 @@
 # - vgcreate --setpersist with full: the global PR taken on
 #   the devs becomes the local VG's PR (the documented use of
 #   full together with local VGs)
+# - vgextend registers the VG key on the new dev, and a vgextend that
+#   fails after registering releases it
+# - a failed pvcreate releases the global PR
+#
+# Host contention for the same protection is covered by
+# local-vg-contention-full.sh (which also covers the pr_key-derived
+# claim key form).
 #
 # The devices are shared between the nodes (exported by node0), so node2
 # can register a foreign PR key on a dev that node1 uses.
@@ -144,6 +154,134 @@ check_syslog "lvmpersist: stopped testvg with key $GLOBAL_KEY"
 node1 "lvmpersist read-keys --device $dev1 | grep -q 'keys: none'"
 
 node1 pvremove -y $dev1 $dev2
+
+echo "== Test 7: pvresize takes and releases the global PR =="
+
+node1 "pvcreate -y $dev2 2>&1" > out
+check_syslog "lvmpersist: started.*with key $GLOBAL_KEY"
+
+node1 "pvresize -y --setphysicalvolumesize 500m $dev2 2>&1" > out
+check_syslog "lvmpersist: started.*with key $GLOBAL_KEY"
+check_syslog "lvmpersist: stopped.*with key $GLOBAL_KEY"
+node1 "pvs --noheadings -o pv_size $dev2" | grep -q 500
+node1 "lvmpersist read-keys --device $dev2 | grep -q 'keys: none'"
+
+echo "== Test 8: pvchange --uuid takes and releases the global PR =="
+
+uuid_before=$(node1 "pvs --noheadings -o pv_uuid $dev2" | tr -d ' ')
+node1 "pvchange --uuid $dev2 2>&1" > out
+check_syslog "lvmpersist: started.*with key $GLOBAL_KEY"
+check_syslog "lvmpersist: stopped.*with key $GLOBAL_KEY"
+node1 "lvmpersist read-keys --device $dev2 | grep -q 'keys: none'"
+uuid_after=$(node1 "pvs --noheadings -o pv_uuid $dev2" | tr -d ' ')
+if [ "$uuid_after" = "$uuid_before" ]; then
+    echo "ERROR: pv uuid on $dev2 did not change"
+    exit 1
+fi
+node1 "pvremove -y $dev2"
+
+echo "== Test 9: vgextend registers the VG key on the new dev =="
+
+node1 "vgcreate --setpersist y --persist start testvg $dev1 2>&1" > out
+check_syslog "lvmpersist: started testvg with key $GLOBAL_KEY"
+
+node1 "vgextend testvg $dev2 2>&1" > out
+node1 "lvmpersist check-key --key $GLOBAL_KEY --device $dev2"
+node1 "vgs --noheadings -o pv_count testvg" | grep -q 2
+
+# vgreduce clears the PR from the removed PV, so the PV can be reused
+node1 "vgreduce testvg $dev2 2>&1" > out
+node1 "lvmpersist read-keys --device $dev2 | grep -q 'keys: none'"
+
+node1 "vgremove -y testvg 2>&1" > out
+check_syslog "lvmpersist: stopped testvg with key $GLOBAL_KEY"
+node1 "lvmpersist read-keys --device $dev1 | grep -q 'keys: none'"
+node1 "pvremove -y $dev1 $dev2"
+
+echo "== Test 10: a vgextend that fails releases the PR on the new dev =="
+
+# The begin step registers the VG key on the new dev before vg_write;
+# with the existing PV read-only and the new dev's metadata area
+# ignored, vg_write fails after the begin, and the key must be released
+# on the command's exit path.
+node1 "vgcreate --setpersist y --persist start testvg $dev1 2>&1" > out
+check_syslog "lvmpersist: started testvg with key $GLOBAL_KEY"
+
+node1 "blockdev --setro $dev1"
+node1 not vgextend --metadataignore y testvg $dev2
+node1 "blockdev --setrw $dev1"
+
+node1 "lvmpersist read-keys --device $dev2" > out
+grep -q "keys: none" out
+
+# the failed vgextend left the new dev's PV header without VG metadata
+node1 "pvremove -y -ff $dev2"
+
+node1 "vgchange --persist check testvg" > out
+grep -q "$GLOBAL_KEY" out
+node1 "vgremove -y testvg 2>&1" > out
+node1 "pvremove -y $dev1"
+
+echo "== Test 11: a foreign PR key blocks vgcreate, vgextend, pvchange and pvresize =="
+
+node1 "vgcreate --setpersist n testvg $dev1 2>&1" > out
+node1 "pvcreate -y $dev3 2>&1" > out
+
+node2 "lvmpersist start --ourkey $FOREIGN_KEY --prtype WE --device $dev3"
+node2 "lvmpersist check-key --key $FOREIGN_KEY --device $dev3"
+
+# vgcreate must fail, not use the dev
+node1 "not vgcreate --setpersist n testvg2 $dev3 2>&1" > out
+grep -q "PR key(s) are registered" out
+node1 not vgs testvg2
+
+# vgextend must fail, the VG is unchanged
+node1 "not vgextend testvg $dev3 2>&1" > out
+grep -q "PR key(s) are registered" out
+node1 "vgs --noheadings -o pv_count testvg" | grep -q 1
+
+# pvchange and pvresize of the orphan PV must fail without writing
+uuid_before=$(node1 "pvs --noheadings -o pv_uuid $dev3" | tr -d ' ')
+size_before=$(node1 "pvs --noheadings -o pv_size --units b --nosuffix $dev3" | tr -d ' ')
+node1 "not pvchange --uuid $dev3 2>&1" > out
+grep -q "PR key(s) are registered" out
+node1 "not pvresize -y --setphysicalvolumesize 500m $dev3 2>&1" > out
+grep -q "PR key(s) are registered" out
+uuid_after=$(node1 "pvs --noheadings -o pv_uuid $dev3" | tr -d ' ')
+size_after=$(node1 "pvs --noheadings -o pv_size --units b --nosuffix $dev3" | tr -d ' ')
+if [ "$uuid_after" != "$uuid_before" ] || [ "$size_after" != "$size_before" ]; then
+    echo "ERROR: pvchange or pvresize changed the PV despite the foreign key"
+    exit 1
+fi
+
+node2 "lvmpersist stop --ourkey $FOREIGN_KEY --device $dev3"
+node1 "lvmpersist read-keys --device $dev3 | grep -q 'keys: none'"
+
+# with the foreign key removed, the commands work again
+node1 "pvresize -y --setphysicalvolumesize 500m $dev3"
+node1 "pvchange --uuid $dev3"
+node1 "pvremove -y $dev3"
+node1 "vgremove -y testvg 2>&1" > out
+node1 "pvremove -y $dev1"
+
+echo "== Test 12: a failed pvcreate releases the global PR =="
+
+# The command fails writing the read-only dev (or opening it, in which
+# case the failed dev is not claimed at all); in both cases no key may
+# remain registered on any of the devs.
+node1 "blockdev --setro $dev3"
+node1 "not pvcreate -y $dev2 $dev3 2>&1" > out
+node1 "blockdev --setrw $dev3"
+
+node1 "lvmpersist read-keys --device $dev2" > out
+grep -q "keys: none" out
+node1 "lvmpersist read-keys --device $dev3" > out
+grep -q "keys: none" out
+
+# the dev that could be written may have been initialized before the
+# command failed
+node1 "pvremove -y $dev2" || true
+
 node1 "dd if=/dev/zero of=$dev1 bs=1M count=2"
 node1 "dd if=/dev/zero of=$dev2 bs=1M count=2"
 node1 "dd if=/dev/zero of=$dev3 bs=1M count=2"
