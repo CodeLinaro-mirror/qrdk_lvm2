@@ -1109,8 +1109,10 @@ static int _config_def_check_node(struct cft_check_handle *handle,
 		/* Modify virtual path vp in situ and replace the key name with a '#'. */
 		/* The real path without '#' is still stored in rp variable. */
 		/* Empty key has no name to replace: vp must not get longer than rp. */
-		if (*cn->key)
-			pvp[sep] = '#', pvp[sep + 1] = '\0';
+		if (*cn->key) {
+			pvp[sep] = '#';
+			pvp[sep + 1] = '\0';
+		}
 		if (!(def = (cfg_def_item_t *) dm_hash_lookup(handle->cmd->cft_def_hash, vp))) {
 			log_warn_suppress(handle->suppress_messages,
 				"Configuration section \"%s\" unknown.", rp);

@@ -1331,7 +1331,8 @@ static int _create_concise(const struct command *cmd, int argc, char **argv)
 		/* Comma marking end of field? */
 		if (*c == ',' && f < 4) {
 			/* Terminate string */
-			*n++ = '\0', c++;
+			*n++ = '\0';
+			c++;
 
 			/* Store start of next field */
 			fields[++f] = n;
@@ -1346,7 +1347,8 @@ static int _create_concise(const struct command *cmd, int argc, char **argv)
 		/* Comma marking end of a table line? */
 		if (*c == ',' && f >= 4) {
 			/* Replace comma with newline to match standard table input format */
-			*n++ = '\n', c++;
+			*n++ = '\n';
+			c++;
 
 			continue;
 		}
@@ -1359,7 +1361,8 @@ static int _create_concise(const struct command *cmd, int argc, char **argv)
 				*n++ = *c;
 
 			/* Terminate string */
-			*n++ = '\0', c++;
+			*n++ = '\0';
+			c++;
 
 			if (f != 4) {
 				log_error("Five comma-separated fields are required for each device");
@@ -2130,7 +2133,8 @@ static int _wait(CMD_ARGS)
 			return 0;
 		}
 		name = argv[0];
-		argc--, argv++;
+		argc--;
+		argv++;
 	}
 
 	return _simple(DM_DEVICE_WAITEVENT, name,
@@ -7432,7 +7436,8 @@ unknown:
 	 */
 	if (cmd->has_subcommands) {
 		subcommand = argv[0];
-		argc--, argv++;
+		argc--;
+		argv++;
 	}
 
 	/* Default to success */
