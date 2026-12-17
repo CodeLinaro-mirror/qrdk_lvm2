@@ -128,7 +128,7 @@ static int _fs_get_mnt(struct fs_info *fsi, dev_t devt)
 {
 	struct stat stme;
 	FILE *fme = NULL;
-	struct mntent me;
+	struct mntent me = { 0 };
 	char *line;
 	/*
 	 * st_dev of mnt_dir in btrfs is an anonymous device number,
@@ -428,7 +428,7 @@ int fs_check_mount_names(struct cmd_context *cmd, struct logical_volume *lv, cha
 		char line[MOUNTS_LINE_MAX];
 	} *paths;
 	FILE *mounts;
-	struct mntent me;
+	struct mntent me = { 0 };
 	char *dm_name;
 	struct stat st_lv, st_mount;
 	int r = 0;
