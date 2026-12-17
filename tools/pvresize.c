@@ -158,7 +158,8 @@ int pvresize(struct cmd_context *cmd, int argc, char **argv)
 	log_print_unless_silent("%u physical volume(s) resized or updated / %u physical volume(s) "
 				"not resized", params.done, params.total - params.done);
 out:
-	unlock_global_dev_args(cmd, &params.devs);
+	if (!unlock_global_dev_args(cmd, &params.devs))
+		ret = ECMD_FAILED;
 	destroy_processing_handle(cmd, handle);
 	return ret;
 }
