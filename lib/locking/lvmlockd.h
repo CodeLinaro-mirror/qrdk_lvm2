@@ -110,16 +110,8 @@ struct lvresize_params;
 struct lvcreate_params;
 
 int is_lockd_type(const char *lock_type);
-
-static inline int vg_is_shared(const struct volume_group *vg)
-{
-	return (vg->lock_type && is_lockd_type(vg->lock_type));
-}
-
-static inline int vg_is_sanlock(const struct volume_group *vg)
-{
-	return (vg->lock_type && !strcmp(vg->lock_type, "sanlock"));
-}
+int vg_is_shared(const struct volume_group *vg);
+int vg_is_sanlock(const struct volume_group *vg);
 
 #ifdef LVMLOCKD_SUPPORT
 
