@@ -3863,7 +3863,7 @@ static int _raid_extract_images(struct logical_volume *lv,
 	struct lv_list *lvl_array;
 	struct lv_status_raid *raid_status = NULL;
 	struct lv_segment *seg = first_seg(lv);
-	struct logical_volume *rmeta_lv, *rimage_lv;
+	struct logical_volume *rmeta_lv = NULL, *rimage_lv = NULL;
 	struct segment_type *error_segtype;
 
 	extract = seg->area_count - new_count;
