@@ -113,6 +113,10 @@
 .OPA lockopt
 \fIString\fP
 ..
+.de O_locksettings
+.OPA locksettings
+\fIString\fP
+..
 .de O_lockstart
 .OPS lockstart
 ..
@@ -305,6 +309,8 @@ vgchange \(em Change volume group attributes
 .O_journal
 .br
 .O_lockopt
+.br
+.O_locksettings
 .br
 .O_lockstart
 .br
@@ -783,6 +789,19 @@ Set or clear lock_args flags to control lock manager behavior.
 \(em
 .P
 .
+Set the global mode or global lock of a shared VG.
+.P
+.B vgchange
+.O_locksettings
+\fIVG\fP
+.RS
+[ COMMON_OPTIONS ]
+.RE
+.
+.P
+\(em
+.P
+.
 Start the lockspace of a shared VG in lvmlockd.
 .P
 .B vgchange
@@ -1083,6 +1102,23 @@ debug: record full command debugging.
 .TP
 .O_lockopt
 Used to pass options for special cases to lvmlockd.
+See \fBlvmlockd\fP(8) for more information.
+.
+.TP
+.O_locksettings
+Change lock settings of a shared VG that are stored with the VG.
+These settings are only allowed for lock_type sanlock.
+The VG must be started only on the host running the command
+(lockspace stopped on all other hosts, and no active LVs.)
+global_mode=1: use the original global lock (GLLK) in this VG,
+which is compatible with old versions of lvm.
+global_mode=2: use the new global lock (GL2LK) scheme.
+The command can be repeated to repair the lock tags of a VG,
+e.g. to assign the GL2LK to this VG when no VG holds it.
+global_lock=enable: enable the global lock in this VG.
+global_lock=disable: disable the global lock in this VG.
+The global lock can only be enabled in one VG at a time,
+so it may need to be disabled in another VG first.
 See \fBlvmlockd\fP(8) for more information.
 .
 .TP

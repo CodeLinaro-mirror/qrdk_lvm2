@@ -1227,6 +1227,70 @@ global {
 	# This configuration option has an automatic default value.
 	# use_lvmlockd = 0
 
+	# Configuration option global/lvmlockd_global.
+	# Select the method of global state protection with shared storage and lvmlockd.
+	# Global state protection prevents multiple hosts from making conflicting changes
+	# to shared storage devices, and applies to devices that are not members of a VG.
+	# Without shared storage, no protection is needed.  VG locking/protection covers
+	# devices that are members of a VG, but does not cover devices outside of VGs.
+	# Global devices that are protected include: device args to vgcreate, vgextend,
+	# pvcreate and pvremove, and orphan PVs updated by pvresize or pvchange.
+	# (The VG namespace may be considered global state, but is not protected.)
+	#
+	# Accepted values:
+	#   global_mode_1
+	#     Use the Global Lock through lvmlockd for global state protection.
+	#     global_mode_1 can be used with any lock type, and is compatible with
+	#     original versions of lvmlockd.
+	#   global_mode_2
+	#     Use Persistent Reservations (PR) on the devices when they all support PR,
+	#     otherwise fall back to using an alternative Global Lock (separate from GL in mode 1).
+	#     global_mode_2 can only be used with lock type sanlock, and is incompatible with original
+	#     versions of lvmlockd. Global devices with mixed PR support cannot be used as args in single
+	#     command, and need to be used from separate commands.
+	#   global_mode_auto
+	#     Selects mode 1 or 2 depending on the mode represented in existing shared VGs.
+	#     The global mode is recorded in the metadata of existing shared VGs, and shared VGs
+	#     missing this information are considered mode 1.
+	#
+	# If no shared VGs are found, the initial mode (used to create the first shared VG) is
+	# determined by the persistent_reservations setting: global_mode_2 is chosen when
+	# persistent_reservations is auto or full, otherwise global_mode_1 is chosen.
+	# Before the first shared VG exists, an explicit global_mode_2 can protect devices
+	# with PR, while global_mode_auto cannot determine a mode.
+	# Caution: the same global_mode value should be used on all nodes sharing the same storage.
+	# The limitations of Global Lock availability apply in both modes, but mode 2 can avoid
+	# these limitations when disks support PR (the primary advantage of mode 2.)
+	# This configuration option has an automatic default value.
+	# lvmlockd_global = [ "global_mode_auto" ]
+
+	# Configuration option global/persistent_reservations.
+	# Configure the use of persistent reservations (PR) for shared storage.
+	# A pr_key or host_id must be set in lvmlocal.conf to use PR.
+	#
+	# Accepted values:
+	#   auto
+	#     This is generally an opt-in mode, in which PR will be enabled
+	#     and used when the user requests it via a command line option.
+	#     When lvmlockd is enabled, it may use PR automatically for global
+	#     device protection (the lvmlockd_global global_mode_auto setting.)
+	#     When lvmlockd is disabled, PR remains useful to protect VGs and
+	#     command device args, see --setpersist, --persist, and --pr options.
+	#   full
+	#     Enable and use PR whenever devices support it. Users do not need to
+	#     explicitly request PR via a command line option.
+	#     This setting is recommended to maximally protect devices when using
+	#     shared storage.  When lvmlockd is enabled, it will use PR instead of
+	#     the global lock when possible (see the lvmlockd_global setting.)
+	#     With or without lvmlockd, new VGs will have PR enabled, and command
+	#     device args are protected when possible, e.g. pvcreate, pvremove,
+	#     vgcreate/vgextend device args.
+	#   none
+	#     Never use PR.  Commands that would start or enable PR fail with an error.
+	#     With use_lvmlockd=1, lvmlockd uses global_mode_1 only.
+	# This configuration option has an automatic default value.
+	# persistent_reservations = [ "auto" ]
+
 	# Configuration option global/lvmlockd_lock_retries.
 	# Retry global and VG lock requests this many times per owner.
 	# When a global or VG lock request fails because the lock is

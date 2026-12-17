@@ -819,6 +819,25 @@ See \fBlvmlockd\fP(8) for more information.
 Used by: \fBconfig\fP, \fBdevtypes\fP, \fBdumpconfig\fP, \fBformats\fP, \fBfullreport\fP, \fBhelp\fP, \fBlastlog\fP, \fBlvchange\fP, \fBlvconvert\fP, \fBlvcreate\fP, \fBlvdisplay\fP, \fBlvextend\fP, \fBlvmchange\fP, \fBlvmconfig\fP, \fBlvmdevices\fP, \fBlvmdiskscan\fP, \fBlvmsadc\fP, \fBlvmsar\fP, \fBlvpoll\fP, \fBlvreduce\fP, \fBlvremove\fP, \fBlvrename\fP, \fBlvresize\fP, \fBlvs\fP, \fBlvscan\fP, \fBpvchange\fP, \fBpvck\fP, \fBpvcreate\fP, \fBpvdata\fP, \fBpvdisplay\fP, \fBpvmove\fP, \fBpvremove\fP, \fBpvresize\fP, \fBpvs\fP, \fBpvscan\fP, \fBsegtypes\fP, \fBsystemid\fP, \fBtags\fP, \fBversion\fP, \fBvgcfgbackup\fP, \fBvgcfgrestore\fP, \fBvgchange\fP, \fBvgck\fP, \fBvgconvert\fP, \fBvgcreate\fP, \fBvgdisplay\fP, \fBvgexport\fP, \fBvgextend\fP, \fBvgimport\fP, \fBvgimportclone\fP, \fBvgimportdevices\fP, \fBvgmerge\fP, \fBvgmknodes\fP, \fBvgreduce\fP, \fBvgremove\fP, \fBvgrename\fP, \fBvgs\fP, \fBvgscan\fP, \fBvgsplit\fP
 .
 .TP
+\fB--locksettings\fP \fIString\fP
+Change lock settings of a shared VG that are stored with the VG.
+These settings are only allowed for lock_type sanlock.
+The VG must be started only on the host running the command
+(lockspace stopped on all other hosts, and no active LVs.)
+global_mode=1: use the original global lock (GLLK) in this VG,
+which is compatible with old versions of lvm.
+global_mode=2: use the new global lock (GL2LK) scheme.
+The command can be repeated to repair the lock tags of a VG,
+e.g. to assign the GL2LK to this VG when no VG holds it.
+global_lock=enable: enable the global lock in this VG.
+global_lock=disable: disable the global lock in this VG.
+The global lock can only be enabled in one VG at a time,
+so it may need to be disabled in another VG first.
+See \fBlvmlockd\fP(8) for more information.
+.br
+Used by: \fBvgchange\fP
+.
+.TP
 \fB--lockstart\fP
 Start the lockspace of a shared VG in lvmlockd.
 lvmlockd locks become available for the VG, allowing LVM to use the VG.
@@ -1289,6 +1308,11 @@ spare pool metadata LV in the VG. A spare metadata LV is reserved
 space that can be used when repairing a pool.
 .br
 Used by: \fBlvconvert\fP, \fBlvcreate\fP, \fBvgmerge\fP, \fBvgsplit\fP
+.
+.TP
+\fB--pr\fP
+.br
+Used by: \fBvgcreate\fP
 .
 .TP
 \fB--profile\fP \fIString\fP
