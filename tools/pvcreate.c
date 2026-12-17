@@ -159,15 +159,15 @@ int pvcreate(struct cmd_context *cmd, int argc, char **argv)
 	cmd->filter_deviceid_skip = 1; /* pvcreate args are added to the devices file */
 
 	dev_args_filter_clear(cmd, &devs);
-	dev_args_filter_nodata(cmd, &devs);
+	(void) dev_args_filter_nodata(cmd, &devs);
 	dev_args_filter_clear(cmd, &devs);
 
  repeat_label_scan:
-	dev_args_label_scan(cmd, &devs);
-	dev_args_filter_read(cmd, &devs);
+	(void) dev_args_label_scan(cmd, &devs);
+	(void) dev_args_filter_read(cmd, &devs);
 
 	/* Verify devs are appropriate targets for pvcreate. */
-	dev_args_accepted_for_pvcreate(cmd, &devs, &pp);
+	(void) dev_args_accepted_for_pvcreate(cmd, &devs, &pp);
 
 	if (dev_args_all_failed(&devs))
 		goto out;
@@ -194,10 +194,10 @@ int pvcreate(struct cmd_context *cmd, int argc, char **argv)
 	 * accepted (another command may have used a dev.)
 	 */
 	cmd->filter_deviceid_skip = 1;
-	dev_args_label_scan_excl(cmd, &devs);
+	(void) dev_args_label_scan_excl(cmd, &devs);
 	cmd->filter_deviceid_skip = 0;
 
-	dev_args_accepted_for_pvcreate(cmd, &devs, &pp);
+	(void) dev_args_accepted_for_pvcreate(cmd, &devs, &pp);
 
 	if (dev_args_all_failed(&devs))
 		goto out;
@@ -214,8 +214,8 @@ int pvcreate(struct cmd_context *cmd, int argc, char **argv)
 		}
 	}
 
-	dev_args_pv_setup_and_zero(cmd, &devs, &pp.pva, &pp.pvs);
-	dev_args_pv_write(cmd, &devs, &pp.pvs);
+	(void) dev_args_pv_setup_and_zero(cmd, &devs, &pp.pva, &pp.pvs);
+	(void) dev_args_pv_write(cmd, &devs, &pp.pvs);
 
 	if (!dev_args_update_devices_file(cmd, &devs, &pp.pvs, 0))
 		goto out;
