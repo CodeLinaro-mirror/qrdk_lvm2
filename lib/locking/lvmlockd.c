@@ -5393,7 +5393,7 @@ static int _lockd_set_general(struct cmd_context *cmd, struct volume_group *vg,
 		log_debug("lockd %s %s persist_upgrade_ex", setcmd, vg->name);
 		if (!persist_upgrade_ex(cmd, vg, our_key_held)) {
 			log_error("Failed to upgrade to exclusive PR.");
-			log_error("Restart PR and locking to retry setlockargs.");
+			log_error("Restart PR and locking to retry %s.", setcmd);
 			ret = 0;
 			goto out;
 		}
