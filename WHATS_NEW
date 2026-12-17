@@ -1,5 +1,8 @@
 Version 2.03.45 - 
 ==================
+  Reject an lvmconfig version that the packed version field cannot hold.
+  Fix a cachevol created smaller than the size requested.
+  Fail an integrity size conversion instead of approving it as zero metadata.
   Reject invalid thin metadata in vgcfgrestore without an internal error.
   Use mountinfo device numbers to unmount invalid snapshots in dmeventd.
   Fix an out-of-bounds read of a short dmeventd reply message.
