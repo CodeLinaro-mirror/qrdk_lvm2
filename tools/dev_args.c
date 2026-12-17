@@ -400,21 +400,24 @@ void dev_args_label_drop(struct cmd_context *cmd, struct dm_list *devs)
  * stay open excl until dev_args_close() is called (or the command exits.)
  * The filter settings (e.g. filter_deviceid_skip) are set by the command.
  * A dev that cannot be opened or read, or no longer passes the filters,
- * is marked failed.
+ * is marked failed, and so is every dev if the rescan cannot be run at all.
  */
 int dev_args_label_scan_excl(struct cmd_context *cmd, struct dm_list *dev_args)
 {
 	struct dm_list dev_list;
 	int ret = 1;
 
-	if (!dev_args_to_device_list(cmd, dev_args, &dev_list, 1))
+	if (!dev_args_to_device_list(cmd, dev_args, &dev_list, 1)) {
+		_dev_args_fail_all(dev_args);
 		return_0;
+	}
 
 	dev_args_filter_clear(cmd, dev_args);
 
 	log_debug("Rescanning and filtering devices with exclusive open.");
 	if (!label_scan_devs_excl(cmd, cmd->filter, &dev_list)) {
 		log_debug("Failed to rescan devs excl.");
+		_dev_args_fail_all(dev_args);
 		ret = 0;
 	}
 
@@ -939,8 +942,10 @@ int dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs
 
 		if (!da->usage_saved) {
 			if (!_device_arg_save_usage(cmd, da, vgname, is_not_pv, is_orphan_pv,
-						    is_vg_pv, is_used_unknown_pv, is_unused_dup_dev))
+						    is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
+				_dev_args_fail_all(devs);
 				return_0;
+			}
 		} else if (_device_arg_usage_changed(da, vgname, is_not_pv, is_orphan_pv,
 						     is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
 			log_error("Cannot use device %s: it changed during preparation.", da->name);
@@ -1181,8 +1186,10 @@ static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list
 
 		if (!da->usage_saved) {
 			if (!_device_arg_save_usage(cmd, da, vgname, is_not_pv, is_orphan_pv,
-						    is_vg_pv, is_used_unknown_pv, is_unused_dup_dev))
+						    is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
+				_dev_args_fail_all(devs);
 				return_0;
+			}
 		} else if (_device_arg_usage_changed(da, vgname, is_not_pv, is_orphan_pv,
 						     is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
 			log_error("Cannot use device %s: it changed during preparation.", da->name);
