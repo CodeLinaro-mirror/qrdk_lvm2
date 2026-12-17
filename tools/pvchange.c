@@ -357,7 +357,8 @@ int pvchange(struct cmd_context *cmd, int argc, char **argv)
 				params.total - params.done, (params.total - params.done) == 1 ? "" : "s");
 
 out:
-	unlock_global_dev_args(cmd, &params.devs);
+	if (!unlock_global_dev_args(cmd, &params.devs))
+		ret = ECMD_FAILED;
 	destroy_processing_handle(cmd, handle);
 	return ret;
 }
