@@ -184,11 +184,13 @@ static int _vgreduce_single(struct cmd_context *cmd, struct volume_group *vg,
 {
 	DM_LIST_INIT(pr_devs);
 	struct device *dev = pv->dev;
-	int pr_stop = (vg->pr & (VG_PR_REQUIRE|VG_PR_AUTOSTART)) ? 1 : 0;
+	int pr_stop;
 	int r;
 
 	if (!vg_check_status(vg, LVM_WRITE | RESIZEABLE_VG))
 		return ECMD_FAILED;
+
+	pr_stop = (vg->pr & (VG_PR_REQUIRE|VG_PR_AUTOSTART)) ? 1 : 0;
 
 	r = vgreduce_single(cmd, vg, pv, 1);
 	if (!r)
