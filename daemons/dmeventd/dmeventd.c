@@ -1389,6 +1389,7 @@ static int _register_reported_device(struct thread_status *thread)
 		 * _monitor_unregister() must not call unregister_device()
 		 * a second time.
 		 */
+		/* coverity[lock_evasion] only this monitor thread writes registered */
 		thread->registered = 0;
 		thread->dso_private = NULL;
 
