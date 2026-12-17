@@ -1744,8 +1744,8 @@ static void _remove_own_stale_keys(struct cmd_context *cmd, struct volume_group 
 	struct pv_list *pvl;
 	struct device *dev;
 	DM_LIST_INIT(devs);
-	const char *access = vg_is_shared(vg) ? "sh" : "ex";
-	const char *opts[7] = { "--removekey", NULL, "--access", access, "--vg", vg->name, NULL };
+	const char *access_str = vg_is_shared(vg) ? "sh" : "ex";
+	const char *opts[7] = { "--removekey", NULL, "--access", access_str, "--vg", vg->name, NULL };
 	char our_key_buf[PR_KEY_BUF_SIZE] = { 0 };
 	char rem_key_buf[PR_KEY_BUF_SIZE] = { 0 };
 	uint64_t found_key = 0;
@@ -3116,8 +3116,8 @@ int persist_vgextend_begin(struct cmd_context *cmd, struct volume_group *vg,
 	struct device *dev = NULL;
 	uint64_t our_key_val = 0;
 	char our_key_buf[PR_KEY_BUF_SIZE] = { 0 };
-	const char *access = vg_is_shared(vg) ? "sh" : "ex";
-	const char *opts[5] = { "--access", access, "--vg", vg->name, NULL };
+	const char *access_str = vg_is_shared(vg) ? "sh" : "ex";
+	const char *opts[5] = { "--access", access_str, "--vg", vg->name, NULL };
 	int status;
 	int pv_count = 0;
 	int errors = 0;
