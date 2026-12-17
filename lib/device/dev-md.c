@@ -15,6 +15,7 @@
 
 #include "lib/misc/lib.h"
 #include "lib/device/dev-type.h"
+#include "lib/device/dev-cache.h"
 #include "lib/mm/xlate.h"
 #include "lib/misc/crc.h"
 
@@ -364,31 +365,45 @@ static int _md_sysfs_attribute_snprintf(char *path, size_t size,
 	return ret;
 }
 
+/*
+ * Read an md device's sysfs attribute into buf as one line, with the
+ * trailing newline removed, through the reader every other sysfs user in
+ * this tree already shares.  Nothing is interpreted here: a caller that
+ * wants the text needs no format at all, and one that wants a number
+ * scans the line itself, so no unbounded string conversion is ever
+ * written against a fixed buffer.
+ */
+static int _md_sysfs_attribute_value(struct dev_types *dt, struct device *dev,
+				     const char *attribute_name,
+				     char *buf, size_t buf_size)
+{
+	char path[PATH_MAX] = { 0 };
+
+	if (_md_sysfs_attribute_snprintf(path, sizeof(path), dt,
+					 dev, attribute_name) < 0)
+		return 0;
+
+	if (!get_sysfs_value(path, buf, buf_size, 0)) {
+		log_debug("md sysfs attribute %s not readable.", path);
+		return 0;
+	}
+
+	return 1;
+}
+
 __attribute__((format(scanf, 4, 5)))
 static int _md_sysfs_attribute_scanf(struct dev_types *dt,
 				     struct device *dev,
 				     const char *attribute_name,
 				     const char *attribute_fmt, ...)
 {
-	char path[PATH_MAX] = { 0 };
 	char buffer[MD_MAX_SYSFS_SIZE] = { 0 };
-	FILE *fp;
 	va_list ap;
-	int ret = 0;
+	int ret;
 
-	if (_md_sysfs_attribute_snprintf(path, sizeof(path), dt,
-					 dev, attribute_name) < 0)
-		return ret;
-
-	if (!(fp = fopen(path, "r"))) {
-		log_debug("_md_sysfs_attribute_scanf fopen failed %s", path);
-		return ret;
-	}
-
-	if (!fgets(buffer, sizeof(buffer), fp)) {
-		log_debug("_md_sysfs_attribute_scanf fgets failed %s", path);
-		goto out;
-	}
+	if (!_md_sysfs_attribute_value(dt, dev, attribute_name,
+				       buffer, sizeof(buffer)))
+		return 0;
 
 	va_start(ap, attribute_fmt);
 	ret = vsscanf(buffer, attribute_fmt, ap);
@@ -397,12 +412,8 @@ static int _md_sysfs_attribute_scanf(struct dev_types *dt,
 	if (ret != 1) {
 		log_error("%s sysfs attr %s not in expected format: %s",
 			  dev_name(dev), attribute_name, buffer);
-		goto out;
+		return 0;
 	}
-
-out:
-	if (fclose(fp))
-		log_sys_debug("fclose", path);
 
 	return ret;
 }
@@ -434,8 +445,8 @@ static int _dev_md_level(struct dev_types *dt, struct device *dev)
 	const char *attribute = "level";
 	int level = -1;
 
-	if (_md_sysfs_attribute_scanf(dt, dev, attribute,
-				      "%s", level_string) != 1)
+	if (!_md_sysfs_attribute_value(dt, dev, attribute,
+				       level_string, sizeof(level_string)))
 		return -1;
 
 	log_very_verbose("Device %s %s is %s.",
@@ -530,8 +541,8 @@ int dev_is_md_with_end_superblock(struct dev_types *dt, struct device *dev)
 	if (MAJOR(dev->dev) != dt->md_major)
 		return 0;
 
-	if (_md_sysfs_attribute_scanf(dt, dev, attribute,
-				      "%s", version_string) != 1)
+	if (!_md_sysfs_attribute_value(dt, dev, attribute,
+				       version_string, sizeof(version_string)))
 		return 0;
 
 	log_very_verbose("Device %s %s is %s.",
