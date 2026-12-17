@@ -400,7 +400,8 @@ out:
 	if (vg_name_locked)
 		unlock_vg(cmd, NULL, vp_new.vg_name);
 	persist_vgcreate_end(cmd, &pr_devs);
-	unlock_global_dev_args(cmd, &devs);
+	/* ret is already ECMD_FAILED: a failed release changes nothing. */
+	(void) unlock_global_dev_args(cmd, &devs);
 out2:
 	if (vg)
 		release_vg(vg);
