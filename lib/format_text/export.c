@@ -338,7 +338,7 @@ int out_config_node(struct formatter *f, const struct dm_config_node *cn)
 static int _print_header(struct cmd_context *cmd, struct formatter *f,
 			 const char *desc)
 {
-	char *buf;
+	char *buf, *br;
 	time_t t;
 
 	t = time(NULL);
@@ -349,7 +349,16 @@ static int _print_header(struct cmd_context *cmd, struct formatter *f,
 	outnl(f);
 
 	buf = alloca(dm_escaped_len(desc));
-	outf(f, "description = \"%s\"", dm_escape_double_quotes(buf, desc));
+	br = dm_escape_double_quotes(buf, desc);
+	/*
+	 * Never write a line break into the description.  It holds the
+	 * command line and an argument may carry one.  A release that finds
+	 * the end of the VG section by searching for "\n}\n" stops early on
+	 * such a value and cannot read the metadata.
+	 */
+	while ((br = strpbrk(br, "\r\n")))
+		*br = ' ';
+	outf(f, "description = \"%s\"", buf);
 	outnl(f);
 	outf(f, "creation_host = \"%s\"\t# %s %s %s %s %s", _utsname.nodename,
 	     _utsname.sysname, _utsname.nodename, _utsname.release,
