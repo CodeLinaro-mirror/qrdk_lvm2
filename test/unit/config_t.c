@@ -94,8 +94,8 @@ static void test_parse(void *fixture)
 }
 
 struct _out_line_baton {
-	char buf[1024];
 	size_t pos;
+	char buf[1024];
 };
 
 static int _out_line_putline(const char *line, void *baton)
