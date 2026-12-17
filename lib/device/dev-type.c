@@ -1341,6 +1341,11 @@ static enum signature_result _blkid_wipe(blkid_probe probe, struct device *dev, 
 				      &type, &offset, &len, &usage)) != SIGNATURE_FOUND)
 		return r;
 
+	if (!offset) {
+		log_error(MSG_FAILED_SIG_OFFSET, type, name);
+		return SIGNATURE_ERROR;
+	}
+
 	offset_value = strtoll(offset, NULL, 10);
 
 	if (!usage)
