@@ -393,35 +393,48 @@ static int _sanitize_buffer(const char *buf)
 	return 1;
 }
 
-int get_sysfs_value(const char *path, char *buf, size_t buf_size, int error_if_no_value)
+/*
+ * Read the value of a sysfs attribute, which the kernel reports as one
+ * line, into buf with the trailing newline removed.  Returns 1 when a
+ * value was read and 0 otherwise, with errno saying why: ENOENT when the
+ * attribute does not exist, ENODATA when it exists but holds no value, and
+ * otherwise the error from the open or the read.  errno is cleared before
+ * the open because a successful library call never clears it, so it would
+ * otherwise still hold an earlier error and make an empty attribute read
+ * as a missing one.
+ */
+int get_sysfs_value(const char *path, char *buf, size_t buf_size)
 {
 	FILE *fp;
 	size_t len;
+	int saved_errno;
 	int r = 0;
 
-	if (!(fp = fopen(path, "r"))) {
-		if (error_if_no_value)
-			log_sys_debug("fopen", path);
+	errno = 0;
+
+	if (!(fp = fopen(path, "r")))
 		return 0;
-	}
 
 	if (!fgets(buf, (int) buf_size, fp)) {
-		if (error_if_no_value)
-			log_sys_debug("fgets", path);
+		/* a file with no line at all holds no value either */
+		if (!errno)
+			errno = ENODATA;
 		goto out;
 	}
 
 	if ((len = strlen(buf)) && buf[len - 1] == '\n')
 		buf[--len] = '\0';
 
-	if (!len) {
-		if (error_if_no_value)
-			log_error("_get_sysfs_value: %s: no value", path);
-	} else
+	if (!len)
+		errno = ENODATA;
+	else
 		r = 1;
 out:
+	/* fclose() may replace errno, which is all the caller has here */
+	saved_errno = errno;
 	if (fclose(fp))
 		log_sys_debug("fclose", path);
+	errno = saved_errno;
 
 	return r;
 }
@@ -521,8 +534,13 @@ static struct device *_get_device_for_sysfs_dev_name_using_devno(const char *dev
 		return NULL;
 	}
 
-	if (!get_sysfs_value(path, buf, sizeof(buf), 1))
-		return_NULL;
+	if (!get_sysfs_value(path, buf, sizeof(buf))) {
+		if (errno == ENODATA)
+			log_error("%s: no value", path);
+		else
+			log_sys_debug("read", path);
+		return NULL;
+	}
 
 	if (sscanf(buf, "%u:%u", &major, &minor) != 2) {
 		log_error("_get_device_for_sysfs_dev_name_using_devno: %s: failed to get major and minor number", devname);
@@ -2448,7 +2466,7 @@ static char *_get_devname_from_devno(struct cmd_context *cmd, dev_t devno)
 			return NULL;
 		}
 
-		if (!get_sysfs_value(path, namebuf, sizeof(namebuf), 0))
+		if (!get_sysfs_value(path, namebuf, sizeof(namebuf)))
 			return NULL;
 
 		if (!_sanitize_buffer(namebuf))

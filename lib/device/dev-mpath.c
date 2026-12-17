@@ -740,7 +740,7 @@ const char *dev_mpath_component_wwid(struct cmd_context *cmd, struct device *dev
 			continue;
 		}
 
-		if (!get_sysfs_value(wwid_path, sysbuf, sizeof(sysbuf), 0))
+		if (!get_sysfs_value(wwid_path, sysbuf, sizeof(sysbuf)))
 			stack;
 
 		if (!sysbuf[0])

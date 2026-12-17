@@ -383,7 +383,7 @@ static int _md_sysfs_attribute_value(struct dev_types *dt, struct device *dev,
 					 dev, attribute_name) < 0)
 		return 0;
 
-	if (!get_sysfs_value(path, buf, buf_size, 0)) {
+	if (!get_sysfs_value(path, buf, buf_size)) {
 		log_debug("md sysfs attribute %s not readable.", path);
 		return 0;
 	}
