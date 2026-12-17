@@ -16,13 +16,13 @@
 #include "tools.h"
 
 struct pvchange_params {
+	unsigned done;
+	unsigned total;
 	struct dm_list devs;
 	unsigned pv_orphans_only:1;
 	unsigned vg_members_only:1;
 	unsigned scan_done:1;	/* lvmcache_label_scan was done, process_each_pv can skip it */
 	unsigned skip_orphans:1;
-	unsigned done;
-	unsigned total;
 };
 
 static int _pvchange_lock_global(struct cmd_context *cmd, int argc, char **argv,

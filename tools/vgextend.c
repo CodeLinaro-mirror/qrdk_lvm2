@@ -231,7 +231,7 @@ out:
 int vgextend_general(struct cmd_context *cmd, int argc, char **argv)
 {
 	struct processing_handle *handle = NULL;
-	struct vgextend_params vp = { 0 };
+	struct vgextend_params vp = { { 0 } };
 	struct pvcreate_params *pp = &vp.pp;
 	const char *vg_name;
 	int repeat = 0;
