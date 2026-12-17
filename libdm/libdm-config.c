@@ -692,38 +692,12 @@ static struct dm_config_node *_find_or_make_node(struct dm_pool *mem,
 }
 
 /*
- * Skip over a section without creating nodes.  The current token is the
- * opening brace; on return the current token is the one after the matching
- * closing brace.
+ * Skip to the closing brace of the section that encloses the current
+ * position: the first section end reached with nothing opened from here.
+ * On success the current token is that closing brace, so the caller can
+ * match it.  On failure (unexpected end of buffer) an error is logged.
  */
-static int _skip_section(struct parser *p)
-{
-	unsigned level = 0;
-
-	do {
-		if (p->t == TOK_SECTION_B)
-			level++;
-		else if (p->t == TOK_SECTION_E)
-			level--;
-		else if (p->t == TOK_EOF) {
-			log_error("Parse error at byte %" PRIptrdiff_t " (line %d): "
-				  "unexpected end of section.",
-				  p->tb - p->fb + 1, p->line);
-			return 0;
-		}
-		_get_token(p, p->t);
-	} while (level);
-
-	return 1;
-}
-
-/*
- * Skip to the closing brace of the enclosing top-level section by
- * scanning tokens forward and counting section braces.  On success the
- * current token is that closing brace, so the caller can match it.
- * On failure (unexpected end of buffer) an error is logged.
- */
-static int _skip_to_top_section_end(struct parser *p)
+static int _skip_to_section_end(struct parser *p)
 {
 	int level = 0;
 
@@ -742,6 +716,21 @@ static int _skip_to_top_section_end(struct parser *p)
 		}
 		_get_token(p, p->t);
 	}
+}
+
+/*
+ * Skip over a section without creating nodes.  The current token is the
+ * opening brace; on return the current token is the one after the matching
+ * closing brace.
+ */
+static int _skip_section(struct parser *p)
+{
+	_get_token(p, p->t);
+	if (!_skip_to_section_end(p))
+		return_0;
+	_get_token(p, p->t);
+
+	return 1;
 }
 
 static struct dm_config_node *_section(struct parser *p, struct dm_config_node *parent)
@@ -801,7 +790,7 @@ static struct dm_config_node *_section(struct parser *p, struct dm_config_node *
 				  p->filter_arg)) {
 		case DM_CONFIG_SECTION_STOP:
 			if (p->depth == 1) {
-				if (!_skip_to_top_section_end(p))
+				if (!_skip_to_section_end(p))
 					return_NULL;
 				return parent;
 			}
