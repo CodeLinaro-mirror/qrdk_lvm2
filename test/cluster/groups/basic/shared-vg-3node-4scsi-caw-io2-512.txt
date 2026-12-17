@@ -53,3 +53,8 @@ run shell/shared-vg-fixes-leases.sh
 
 run shell/shared-vg-global-mode.sh
 run shell/shared-vg-global-lock.sh
+run shell/shared-vg-locksettings.sh
+run shell/shared-vg-locksettings-multivg.sh
+run shell/shared-vg-contention-pr.sh
+run shell/shared-vg-contention-gl2.sh
+run shell/shared-vg-contention-gl1.sh
