@@ -564,7 +564,7 @@ int lvmdevices(struct cmd_context *cmd, int argc, char **argv)
 	struct device_id_list *dil;
 	struct device_list *devl;
 	struct device *dev;
-	struct dev_use *du, *du2;
+	struct dev_use *du = NULL, *du2;
 	const char *deviceidtype;
 
 	dm_list_init(&search_pvids);
