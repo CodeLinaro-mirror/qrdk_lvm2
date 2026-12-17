@@ -1,5 +1,8 @@
 Version 1.02.219 - 
 ===================
+  Copy the report separator into the report pool, not the caller's string.
+  Fix the regex optimiser hoisting a common prefix out of a closure.
+  Size the dmstats filemap group bitset by the highest region ID.
   Fix a dmstats filemap crash when a group update deletes the leader.
   Unmangle mountinfo fields from the line, not a PATH_MAX copy.
   Read mountinfo lines whole so a long line is not split into two records.
