@@ -2519,6 +2519,16 @@ int persist_upgrade_ex(struct cmd_context *cmd, struct volume_group *vg, uint64_
 	if (!_run_lvmpersist(cmd, "start", new_key_buf, opts, (vg->pr & VG_PR_PTPL), &devs, &status)) {
 		log_error("Persistent reservation exclusive start failed: lvmpersist command error.");
 		log_error("(Use vgchange --persist stop to stop PR on other hosts).");
+
+		/*
+		 * The register may have succeeded before the reserve failed,
+		 * so our new key may be left registered.  Remove it so a
+		 * failed upgrade does not leave a key behind blocking other
+		 * hosts.  (Stopping a key that is not registered is a no-op.)
+		 */
+		if (!_run_stop(cmd, vg, &devs, new_key_buf, 0))
+			log_warn("Failed to remove PR key %s after failed exclusive start.", new_key_buf);
+
 		return 0;
 	}
 
