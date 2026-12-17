@@ -534,11 +534,11 @@ int dev_args_label_remove(struct dm_list *devs)
 	return ret;
 }
 
-static struct pv_list *_pvs_find_dev(struct dm_list *pvs, struct device *dev)
+static struct pv_list *_pvs_find_dev(struct dm_list *pvs_list, struct device *dev)
 {
 	struct pv_list *pvl;
 
-	dm_list_iterate_items(pvl, pvs) {
+	dm_list_iterate_items(pvl, pvs_list) {
 		if (pvl->pv->dev == dev)
 			return pvl;
 	}
@@ -547,12 +547,12 @@ static struct pv_list *_pvs_find_dev(struct dm_list *pvs, struct device *dev)
 }
 
 /*
- * Update the devices file for the devs and write it.  If remove is set
+ * Update the devices file for the devs and write it.  If remove_devs is set
  * (pvremove) the devs are removed.  Otherwise (the create commands) each dev
- * with a PV in pvs is added with the PV's pvid.
+ * with a PV in pvs_list is added with the PV's pvid.
  */
 int dev_args_update_devices_file(struct cmd_context *cmd, struct dm_list *devs,
-				 struct dm_list *pvs, int remove)
+				 struct dm_list *pvs_list, int remove_devs)
 {
 	struct device_arg *da;
 	struct pv_list *pvl;
@@ -563,12 +563,12 @@ int dev_args_update_devices_file(struct cmd_context *cmd, struct dm_list *devs,
 		if (da->failed)
 			continue;
 
-		if (remove) {
+		if (remove_devs) {
 			device_id_pvremove(cmd, da->dev);
 			continue;
 		}
 
-		if (!(pvl = _pvs_find_dev(pvs, da->dev)))
+		if (!(pvl = _pvs_find_dev(pvs_list, da->dev)))
 			continue;
 
 		/* allow deviceidtype_ARG/deviceid_ARG ? */
@@ -589,7 +589,7 @@ int dev_args_update_devices_file(struct cmd_context *cmd, struct dm_list *devs,
 }
 
 /*
- * Set up a new PV for each dev, and add it to the pvs list (struct pv_list).
+ * Set up a new PV for each dev, and add it to pvs_list (struct pv_list).
  *
  * pv_create() sets up the PV, its data area and its metadata areas (mdas) in
  * memory, but it also writes to disk: for each mda (pvmetadatacopies, usually
@@ -605,7 +605,7 @@ int dev_args_update_devices_file(struct cmd_context *cmd, struct dm_list *devs,
  * step, or to the pv_write step.
  */
 int dev_args_pv_setup_and_zero(struct cmd_context *cmd, struct dm_list *devs,
-			       struct pv_create_args *pva, struct dm_list *pvs)
+			       struct pv_create_args *pva, struct dm_list *pvs_list)
 {
 	struct device_arg *da;
 	struct physical_volume *pv;
@@ -636,14 +636,14 @@ int dev_args_pv_setup_and_zero(struct cmd_context *cmd, struct dm_list *devs,
 			    " available sectors.", da->name, pv_size(pv));
 
 		pvl->pv = pv;
-		dm_list_add(pvs, &pvl->list);
+		dm_list_add(pvs_list, &pvl->list);
 	}
 
 	return ret;
 }
 
 /* Write the new PVs set up by dev_args_pv_setup_and_zero. */
-int dev_args_pv_write(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs)
+int dev_args_pv_write(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs_list)
 {
 	struct device_arg *da;
 	struct pv_list *pvl;
@@ -653,7 +653,7 @@ int dev_args_pv_write(struct cmd_context *cmd, struct dm_list *devs, struct dm_l
 		if (da->failed || da->skip_write)
 			continue;
 
-		if (!(pvl = _pvs_find_dev(pvs, da->dev))) {
+		if (!(pvl = _pvs_find_dev(pvs_list, da->dev))) {
 			log_error(INTERNAL_ERROR "No PV set up for %s.", da->name);
 			da->failed = 1;
 			ret = 0;
@@ -1398,14 +1398,14 @@ int dev_args_accepted_for_vgcreate(struct cmd_context *cmd, struct dm_list *devs
 
 /*
  * Get the PVs of the devs that are already orphan PVs and are used as they
- * are (use_existing), from lvmcache, and add them to pvs (struct pv_list).
+ * are (use_existing), from lvmcache, and add them to pvs_list (struct pv_list).
  *
  * This must be called before dev_args_pv_setup_and_zero: vg_read_orphans
  * rebuilds the orphan VG from lvmcache, dropping the PVs attached to it and
  * clearing their fid, which includes new PVs that pv_create attaches to the
  * orphan VG.
  */
-int dev_args_pv_orphans_read(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs)
+int dev_args_pv_orphans_read(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs_list)
 {
 	struct device_arg *da;
 	struct volume_group *orphan_vg;
@@ -1459,13 +1459,13 @@ int dev_args_pv_orphans_read(struct cmd_context *cmd, struct dm_list *devs, stru
 
 		log_debug("Using existing orphan PV %s.", pv_dev_name(vgpvl->pv));
 		pvl->pv = vgpvl->pv;
-		dm_list_add(pvs, &pvl->list);
+		dm_list_add(pvs_list, &pvl->list);
 	}
 
 	/*
-	 * pvs holds the existing orphan PVs in dev arg order; the new PVs are
-	 * added to pvs by dev_args_pv_setup_and_zero after this, so the
-	 * existing orphan PVs come before the new PVs in the VG.
+	 * pvs_list holds the existing orphan PVs in dev arg order; the new PVs
+	 * are added to pvs_list by dev_args_pv_setup_and_zero after this, so
+	 * the existing orphan PVs come before the new PVs in the VG.
 	 */
 
 	return ret;
