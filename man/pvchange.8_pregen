@@ -155,6 +155,20 @@ pvchange changes PV attributes in the VG.
 .P
 For options listed in parentheses, any one is required, after which the
 others are optional.
+.P
+.B Changing orphan PVs
+.P
+When global device protection is used (see \fBlvmlockd\fP(8)), changing
+an orphan PV (\fB--uuid\fP, \fB--metadataignore\fP, \fB--allocatable\fP)
+requires the PVs to be named explicitly as command arguments, because
+the global protection can only be applied to known devices.  When no PV
+arguments are given, \fB--select\fP cannot be used to select the PVs to
+change (the PVs it matches are found after processing is underway, too
+late to be protected), and \fBpvchange --all\fP skips orphan PVs with a
+warning.  PV arguments may be combined with \fB--select\fP, which then
+only filters which of the named PVs are changed.  Orphan PVs and PVs
+belonging to a VG cannot be changed in the same command; use separate
+commands.
 .
 .SH USAGE
 .

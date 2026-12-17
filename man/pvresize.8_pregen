@@ -127,6 +127,11 @@ pvresize \(em Resize physical volume(s)
 .
 pvresize resizes a PV. The PV may already be in a VG and may have active
 LVs allocated on it.
+.P
+When global device protection is used (see \fBlvmlockd\fP(8)), resizing
+an orphan PV requires the PV to be named explicitly as a command
+argument.  An orphan PV and a PV belonging to a VG cannot be resized in
+the same command; use separate commands.
 .
 .SH USAGE
 .
