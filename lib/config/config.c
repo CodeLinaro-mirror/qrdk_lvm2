@@ -1829,7 +1829,9 @@ static const char *_expand_comment(const struct config_def_tree_spec *spec, cons
 		memcpy(o, system_dir, system_dir_len);
 		o += system_dir_len;
 	}
-	strcpy(o, start);
+
+	/* The sizing loop above reserved a whole token for each replacement. */
+	memcpy(o, start, strlen(start) + 1);
 
 	return out;
 }
