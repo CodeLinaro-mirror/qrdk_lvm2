@@ -541,7 +541,6 @@ int major_is_scsi_device(struct dev_types *dt, unsigned major)
 
 static int _loop_is_with_partscan(struct device *dev)
 {
-	FILE *fp;
 	int partscan = 0;
 	char path[PATH_MAX];
 	char buffer[64];
@@ -552,18 +551,16 @@ static int _loop_is_with_partscan(struct device *dev)
 		return 0;
 	}
 
-	if (!(fp = fopen(path, "r")))
+	if (!get_sysfs_value(path, buffer, sizeof(buffer))) {
+		if (errno != ENOENT)
+			log_warn("Failed to read %s.", path);
 		return 0; /* not there -> no partscan */
+	}
 
-	if (!fgets(buffer, sizeof(buffer), fp)) {
-		log_warn("Failed to read %s.", path);
-	} else if (sscanf(buffer, "%d", &partscan) != 1) {
+	if (sscanf(buffer, "%d", &partscan) != 1) {
 		log_warn("Failed to parse %s '%s'.", path, buffer);
 		partscan = 0;
 	}
-
-	if (fclose(fp))
-		log_sys_debug("fclose", path);
 
 	return partscan;
 }
@@ -573,7 +570,6 @@ int dev_get_partition_number(struct device *dev, int *num)
 	char path[PATH_MAX];
 	char buf[8] = { 0 };
 	dev_t devt = dev->dev;
-	struct stat sb;
 
 	if (dev->part != -1) {
 		*num = dev->part;
@@ -586,20 +582,15 @@ int dev_get_partition_number(struct device *dev, int *num)
 		return 0;
 	}
 
-	if (stat(path, &sb)) {
+	if (!get_sysfs_value(path, buf, sizeof(buf))) {
+		/* the attribute is missing when the dev is not a partition */
+		if (errno != ENOENT) {
+			log_error("Failed to read sysfs path for %s", dev_name(dev));
+			return 0;
+		}
 		dev->part = 0;
 		*num = 0;
 		return 1;
-	}
-
-	if (!get_sysfs_value(path, buf, sizeof(buf), 0)) {
-		log_error("Failed to read sysfs path for %s", dev_name(dev));
-		return 0;
-	}
-
-	if (!buf[0]) {
-		log_error("Failed to read sysfs partition value for %s", dev_name(dev));
-		return 0;
 	}
 
 	dev->part = atoi(buf);
@@ -933,7 +924,6 @@ int dev_get_primary_dev(struct dev_types *dt, struct device *dev, dev_t *result)
 	char path2[PATH_MAX];
 	char temp_path[PATH_MAX];
 	char buffer[64];
-	FILE *fp = NULL;
 	int parts, residue, ret = 0;
 	ssize_t size;
 
@@ -1000,16 +990,11 @@ sys_partition:
 	}
 
 	/* finally, parse 'dev' attribute and create corresponding dev_t */
-	if (!(fp = fopen(path2, "r"))) {
+	if (!get_sysfs_value(path2, buffer, sizeof(buffer))) {
 		if (errno == ENOENT)
 			log_debug("sysfs file %s does not exist.", path2);
 		else
-			log_sys_debug("fopen", path2);
-		goto out;
-	}
-
-	if (!fgets(buffer, sizeof(buffer), fp)) {
-		log_sys_error("fgets", path2);
+			log_sys_debug("read", path2);
 		goto out;
 	}
 
@@ -1021,9 +1006,6 @@ sys_partition:
 	*result = MKDEV(major, minor);
 	ret = 2;
 out:
-	if (fp && fclose(fp))
-		log_sys_debug("fclose", path2);
-
 	return ret;
 }
 
@@ -1651,7 +1633,6 @@ static int _dev_sysfs_block_attribute(struct dev_types *dt,
 {
 	const char *sysfs_dir = dm_sysfs_dir();
 	char path[PATH_MAX], buffer[64];
-	FILE *fp;
 	dev_t primary = 0;
 	int ret = 0;
 
@@ -1669,9 +1650,9 @@ static int _dev_sysfs_block_attribute(struct dev_types *dt,
 	 * - if not: either the kernel doesn't have topology support
 	 *   or the device could be a partition
 	 */
-	if (!(fp = fopen(path, "r"))) {
+	if (!get_sysfs_value(path, buffer, sizeof(buffer))) {
 		if (errno != ENOENT) {
-			log_sys_debug("fopen", path);
+			log_sys_debug("read", path);
 			goto out;
 		}
 		if (!dev_get_primary_dev(dt, dev, &primary))
@@ -1681,28 +1662,19 @@ static int _dev_sysfs_block_attribute(struct dev_types *dt,
 		if (!_snprintf_attr(path, sizeof(path), sysfs_dir, attribute, primary))
 			goto_out;
 
-		if (!(fp = fopen(path, "r"))) {
+		if (!get_sysfs_value(path, buffer, sizeof(buffer))) {
 			if (errno != ENOENT)
-				log_sys_debug("fopen", path);
+				log_sys_debug("read", path);
 			goto out;
 		}
 	}
 
-	if (!fgets(buffer, sizeof(buffer), fp)) {
-		log_sys_debug("fgets", path);
-		goto out_close;
-	}
-
 	if (sscanf(buffer, "%lu", value) != 1) {
 		log_warn("WARNING: sysfs file %s not in expected format: %s", path, buffer);
-		goto out_close;
+		goto out;
 	}
 
 	ret = 1;
-
-out_close:
-	if (fclose(fp))
-		log_sys_debug("fclose", path);
 
 out:
 	return ret;

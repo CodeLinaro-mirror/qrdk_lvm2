@@ -487,7 +487,7 @@ static int _read_sys_block(struct cmd_context *cmd, struct device *dev,
 		if (ret && !*retlen)
 			ret = 0;
 	} else {
-		ret = get_sysfs_value(path, sysbuf, sysbufsize, 0);
+		ret = get_sysfs_value(path, sysbuf, sysbufsize);
 		if (ret && !sysbuf[0])
 			ret = 0;
 	}
@@ -844,7 +844,7 @@ static int _dev_read_sys_serial(struct cmd_context *cmd, struct device *dev,
 		if (dm_snprintf(path, sizeof(path), "%s/class/block/%s/serial", sysfs_dir, vdx) < 0)
 			return 0;
 
-		ret = get_sysfs_value(path, buf, sizeof(buf), 0);
+		ret = get_sysfs_value(path, buf, sizeof(buf));
 		if (ret && !buf[0])
 			ret = 0;
 		if (ret) {
