@@ -1666,6 +1666,9 @@ static int _run_lvmpersist(struct cmd_context *cmd, const char *sub_cmd,
 	int args = 0;
 	int i;
 
+	if (status)
+		*status = -1;
+
 	while (opts && opts[num_opts])
 		num_opts++;
 
