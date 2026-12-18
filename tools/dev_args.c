@@ -910,21 +910,21 @@ static int _device_arg_usage_changed(struct device_arg *da, const char *vgname,
 
 /*
  * Check that the devs can be used by pvremove.  The first call saves the usage
- * of each dev, and later calls fail the command if a dev changed, also with
- * -ff.  A dev that cannot be used is marked failed.
+ * of each dev, and later calls fail every dev if one changed, also with -ff.
+ * A dev that cannot be used is marked failed; the command decides with
+ * dev_args_any_failed()/all_failed().
  *
  *   not a PV, or an unused duplicate: an error unless -f (nothing to remove)
  *   orphan PV: ok
  *   PV used by a VG, or by an unknown VG: an error unless -ff, which is
  *     confirmed by pvremove_user_prompt
  */
-int dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs)
+void dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs)
 {
 	struct device_arg *da;
 	force_t force = arg_force_value(cmd);
 	const char *vgname;
 	int is_not_pv, is_orphan_pv, is_vg_pv, is_used_unknown_pv, is_unused_dup_dev;
-	int ret = 1;
 
 	dm_list_iterate_items(da, devs) {
 		if (da->failed)
@@ -936,7 +936,6 @@ int dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs
 		if (!_dev_get_pv_usage(da->dev, &vgname, &is_not_pv, &is_orphan_pv,
 				       &is_vg_pv, &is_used_unknown_pv, &is_unused_dup_dev)) {
 			da->failed = 1;
-			ret = 0;
 			continue;
 		}
 
@@ -944,13 +943,13 @@ int dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs
 			if (!_device_arg_save_usage(cmd, da, vgname, is_not_pv, is_orphan_pv,
 						    is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
 				_dev_args_fail_all(devs);
-				return_0;
+				return;
 			}
 		} else if (_device_arg_usage_changed(da, vgname, is_not_pv, is_orphan_pv,
 						     is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
 			log_error("Cannot use device %s: it changed during preparation.", da->name);
 			_dev_args_fail_all(devs);
-			return 0;
+			return;
 		}
 
 		/*
@@ -961,7 +960,6 @@ int dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs
 			if (!force) {
 				log_error("No PV found on device %s.", da->name);
 				da->failed = 1;
-				ret = 0;
 				continue;
 			}
 
@@ -983,11 +981,8 @@ int dev_args_accepted_for_pvremove(struct cmd_context *cmd, struct dm_list *devs
 			log_error("(If you are certain you need pvremove, then confirm by using --force twice.)");
 			log_error("%s: physical volume label not removed.", da->name);
 			da->failed = 1;
-			ret = 0;
 		}
 	}
-
-	return ret;
 }
 
 /*
@@ -1131,8 +1126,9 @@ int pvremove_user_prompt(struct cmd_context *cmd, struct dm_list *devs, int *rep
 /*
  * Check that the devs can be used to create PVs (pvcreate, vgcreate, vgextend),
  * according to pp->force.  The first call saves the usage of each dev, and
- * later calls fail the command if a dev changed, also with -ff.  A dev that
- * cannot be used is marked failed.
+ * later calls fail every dev if one changed, also with -ff.  A dev that cannot
+ * be used is marked failed; the command decides with
+ * dev_args_any_failed()/all_failed().
  *
  *   not a PV: ok
  *   orphan PV: ok (pp->preserve_existing: the PV is used as it is, and the
@@ -1144,14 +1140,13 @@ int pvremove_user_prompt(struct cmd_context *cmd, struct dm_list *devs, int *rep
  *     command unless -ff
  *   --uuid in use by a PV on another dev: an error
  */
-static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list *devs,
-					 struct pvcreate_params *pp)
+static void _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list *devs,
+					  struct pvcreate_params *pp)
 {
 	struct device_arg *da;
 	struct device *uuid_dev = NULL;
 	const char *vgname;
 	int is_not_pv, is_orphan_pv, is_vg_pv, is_used_unknown_pv, is_unused_dup_dev;
-	int ret = 1;
 
 	/*
 	 * An old pv_header extension has no PV_EXT_USED flag, so a PV used
@@ -1160,7 +1155,7 @@ static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list
 	 */
 	if (lock_global_devs_is_enabled(cmd) && (pp->force != DONT_PROMPT_OVERRIDE) && !dev_args_check_old_ext_version(devs)) {
 		_dev_args_fail_all(devs);
-		return 0;
+		return;
 	}
 
 	/*
@@ -1180,7 +1175,6 @@ static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list
 		if (!_dev_get_pv_usage(da->dev, &vgname, &is_not_pv, &is_orphan_pv,
 				       &is_vg_pv, &is_used_unknown_pv, &is_unused_dup_dev)) {
 			da->failed = 1;
-			ret = 0;
 			continue;
 		}
 
@@ -1188,19 +1182,18 @@ static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list
 			if (!_device_arg_save_usage(cmd, da, vgname, is_not_pv, is_orphan_pv,
 						    is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
 				_dev_args_fail_all(devs);
-				return_0;
+				return;
 			}
 		} else if (_device_arg_usage_changed(da, vgname, is_not_pv, is_orphan_pv,
 						     is_vg_pv, is_used_unknown_pv, is_unused_dup_dev)) {
 			log_error("Cannot use device %s: it changed during preparation.", da->name);
 			_dev_args_fail_all(devs);
-			return 0;
+			return;
 		}
 
 		if (uuid_dev && (da->dev != uuid_dev)) {
 			log_error("UUID %s already in use on \"%s\".", pp->uuid_str, dev_name(uuid_dev));
 			da->failed = 1;
-			ret = 0;
 			continue;
 		}
 
@@ -1211,7 +1204,6 @@ static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list
 		if (lvmcache_pvid_in_unused_duplicates(da->dev->pvid)) {
 			log_error("Cannot use device %s with duplicates.", da->name);
 			da->failed = 1;
-			ret = 0;
 			continue;
 		}
 
@@ -1240,17 +1232,14 @@ static int _dev_args_accepted_for_create(struct cmd_context *cmd, struct dm_list
 			}
 			log_error("%s: physical volume not initialized.", da->name);
 			da->failed = 1;
-			ret = 0;
 		}
 	}
-
-	return ret;
 }
 
-int dev_args_accepted_for_pvcreate(struct cmd_context *cmd, struct dm_list *devs,
-				   struct pvcreate_params *pp)
+void dev_args_accepted_for_pvcreate(struct cmd_context *cmd, struct dm_list *devs,
+				    struct pvcreate_params *pp)
 {
-	return _dev_args_accepted_for_create(cmd, devs, pp);
+	_dev_args_accepted_for_create(cmd, devs, pp);
 }
 
 /* Check that the devs have consistent logical block sizes. */
@@ -1354,7 +1343,10 @@ int dev_args_accepted_for_vgcreate(struct cmd_context *cmd, struct dm_list *devs
 {
 	int setpersist_on = 0;
 
-	if (!_dev_args_accepted_for_create(cmd, devs, pp))
+	_dev_args_accepted_for_create(cmd, devs, pp);
+
+	/* vgcreate is all-or-nothing: a dev that is not accepted fails the command. */
+	if (dev_args_any_failed(devs))
 		return 0;
 
 	if (!_dev_args_check_block_sizes(cmd, devs)) {
@@ -1652,7 +1644,13 @@ int vgcreate_user_prompt(struct cmd_context *cmd, struct dm_list *devs, int *rep
 int dev_args_accepted_for_vgextend_early(struct cmd_context *cmd, struct dm_list *devs,
 					 struct pvcreate_params *pp)
 {
-	return _dev_args_accepted_for_create(cmd, devs, pp);
+	_dev_args_accepted_for_create(cmd, devs, pp);
+
+	/* vgextend is all-or-nothing: a dev that is not accepted fails the command. */
+	if (dev_args_any_failed(devs))
+		return 0;
+
+	return 1;
 }
 
 /*
@@ -1670,7 +1668,10 @@ int dev_args_accepted_for_vgextend(struct cmd_context *cmd, struct dm_list *devs
 	struct pv_list *pvl;
 	uint32_t new_count = 0;
 
-	if (!_dev_args_accepted_for_create(cmd, devs, pp))
+	_dev_args_accepted_for_create(cmd, devs, pp);
+
+	/* vgextend is all-or-nothing: a dev that is not accepted fails the command. */
+	if (dev_args_any_failed(devs))
 		return 0;
 
 	if (vg_bad_status_bits(vg, RESIZEABLE_VG)) {
