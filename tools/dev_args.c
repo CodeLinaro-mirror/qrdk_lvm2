@@ -73,6 +73,15 @@
  * to be used in common sequences among the commands listed above.
  * The similar patterns, with minor differences, are intended and
  * not something to be factored out.
+ *
+ * The checks return an aggregate "some dev failed" for the all-or-nothing
+ * commands (vgcreate, vgextend, pvchange, pvresize), which fail the command
+ * when a dev fails a check.  The per-device commands (pvcreate, pvremove)
+ * use the devs they can, and call the _try() variants of the checks, which
+ * drop the aggregate; they decide with dev_args_any_failed()/all_failed()
+ * on the per-device failed flags.  The _try() wrappers are included
+ * specifically to add a (void) cast to silence coverity warnings, and can
+ * be removed when coverity learns when return values are legitimately ignored.
  */
 
 /*
@@ -166,6 +175,12 @@ int dev_args_filter_nodata(struct cmd_context *cmd, struct dm_list *devs)
 	return ret;
 }
 
+/* For the per-device commands that use the devs they can. */
+void dev_args_filter_nodata_try(struct cmd_context *cmd, struct dm_list *devs)
+{
+	(void) dev_args_filter_nodata(cmd, devs);
+}
+
 /*
  * Check the read and filter results after the devs have been scanned or read.
  * The filters use existing blkio data, and read the dev if there is none.
@@ -191,6 +206,12 @@ int dev_args_filter_read(struct cmd_context *cmd, struct dm_list *devs)
 	}
 
 	return ret;
+}
+
+/* For the per-device commands that use the devs they can. */
+void dev_args_filter_read_try(struct cmd_context *cmd, struct dm_list *devs)
+{
+	(void) dev_args_filter_read(cmd, devs);
 }
 
 /*
@@ -230,6 +251,12 @@ int dev_args_label_scan(struct cmd_context *cmd, struct dm_list *dev_args)
 	}
 
 	return 1;
+}
+
+/* For the per-device commands that use the devs they can. */
+void dev_args_label_scan_try(struct cmd_context *cmd, struct dm_list *dev_args)
+{
+	(void) dev_args_label_scan(cmd, dev_args);
 }
 
 static void _log_old_ext_version(struct device *dev)
@@ -425,6 +452,12 @@ int dev_args_label_scan_excl(struct cmd_context *cmd, struct dm_list *dev_args)
 		ret = 0;
 
 	return ret;
+}
+
+/* For the per-device commands that use the devs they can. */
+void dev_args_label_scan_excl_try(struct cmd_context *cmd, struct dm_list *dev_args)
+{
+	(void) dev_args_label_scan_excl(cmd, dev_args);
 }
 
 /*
@@ -645,6 +678,13 @@ int dev_args_pv_setup_and_zero(struct cmd_context *cmd, struct dm_list *devs,
 	return ret;
 }
 
+/* For the per-device commands that use the devs they can. */
+void dev_args_pv_setup_and_zero_try(struct cmd_context *cmd, struct dm_list *devs,
+				    struct pv_create_args *pva, struct dm_list *pvs)
+{
+	(void) dev_args_pv_setup_and_zero(cmd, devs, pva, pvs);
+}
+
 /* Write the new PVs set up by dev_args_pv_setup_and_zero. */
 int dev_args_pv_write(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs)
 {
@@ -677,6 +717,12 @@ int dev_args_pv_write(struct cmd_context *cmd, struct dm_list *devs, struct dm_l
 	}
 
 	return ret;
+}
+
+/* For the per-device commands that use the devs they can. */
+void dev_args_pv_write_try(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs)
+{
+	(void) dev_args_pv_write(cmd, devs, pvs);
 }
 
 int pvcreate_params_from_args(struct cmd_context *cmd, struct pvcreate_params *pp)

@@ -55,7 +55,7 @@ int pvremove(struct cmd_context *cmd, int argc, char **argv)
 		goto out;
 
 	/* The command rejects devs excluded by filters, e.g. not in the devices file. */
-	dev_args_filter_read(cmd, &devs);
+	dev_args_filter_read_try(cmd, &devs);
 
 	/* Verify devs are PVs, are orphans (or -ff). */
 	dev_args_accepted_for_pvremove(cmd, &devs);
@@ -81,7 +81,7 @@ int pvremove(struct cmd_context *cmd, int argc, char **argv)
 	 * Reopen the devs excl and reread them, and verify they are still
 	 * accepted (a concurrent vgextend/vgcreate may have claimed a dev).
 	 */
-	dev_args_label_scan_excl(cmd, &devs);
+	dev_args_label_scan_excl_try(cmd, &devs);
 
 	dev_args_accepted_for_pvremove(cmd, &devs);
 
