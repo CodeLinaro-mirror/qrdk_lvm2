@@ -70,10 +70,20 @@ def install_signal_handlers():
 	# apparently not usable, and we need to use the glib calls instead
 	signal_add = None
 
-	if hasattr(GLib, 'unix_signal_add'):
-		signal_add = GLib.unix_signal_add
-	elif hasattr(GLib, 'unix_signal_add_full'):
-		signal_add = GLib.unix_signal_add_full
+	try:
+		# noinspection PyUnresolvedReferences
+		from gi.repository import GLibUnix
+		if hasattr(GLibUnix, 'signal_add'):
+			signal_add = GLibUnix.signal_add
+	except ImportError:
+		# Fall back to the deprecated GLib signal functions below
+		log_debug("GLibUnix is not available, falling back to GLib signal functions")
+
+	if not signal_add:
+		if hasattr(GLib, 'unix_signal_add'):
+			signal_add = GLib.unix_signal_add
+		elif hasattr(GLib, 'unix_signal_add_full'):
+			signal_add = GLib.unix_signal_add_full
 
 	if signal_add:
 		signal_add(GLib.PRIORITY_HIGH, signal.SIGHUP, utils.handler, signal.SIGHUP)
@@ -82,7 +92,7 @@ def install_signal_handlers():
 		signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR2, utils.handler, signal.SIGUSR2)
 		signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, utils.handler, signal.SIGTERM)
 	else:
-		log_error("GLib.unix_signal_[add|add_full] are NOT available!")
+		log_error("GLibUnix.signal_add and GLib.unix_signal_[add|add_full] are NOT available!")
 
 
 def process_args():
