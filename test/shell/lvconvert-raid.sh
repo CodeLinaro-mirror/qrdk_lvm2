@@ -13,9 +13,8 @@
 # disable lvmetad logging as it bogs down test systems
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
-test "${LVM_VALGRIND:-0}" -eq 0 || skip # too slow test for valgrind
 get_image_pvs() {
 	local d
 	local images=()

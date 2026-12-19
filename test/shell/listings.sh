@@ -15,7 +15,7 @@
 #
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux prepare_devs 5
 get_devs

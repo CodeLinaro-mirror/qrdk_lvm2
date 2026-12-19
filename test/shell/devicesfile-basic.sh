@@ -13,7 +13,7 @@
 test_description='devices file'
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux prepare_devs 7
 

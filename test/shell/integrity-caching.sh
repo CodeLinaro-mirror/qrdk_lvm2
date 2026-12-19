@@ -11,9 +11,8 @@
 # Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
-test "${LVM_VALGRIND:-0}" -eq 0 || skip # too slow test for valgrind
 aux have_fs ext4 || skip
 which resize2fs || skip
 aux have_integrity 1 5 0 || skip

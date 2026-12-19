@@ -11,7 +11,7 @@
 # Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux have_cache 1 10 0 || skip
 aux have_writecache 1 0 0 || skip

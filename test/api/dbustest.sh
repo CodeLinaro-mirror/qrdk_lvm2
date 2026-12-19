@@ -13,10 +13,8 @@
 
 SKIP_WITH_CLVMD=1
 
-. lib/inittest --skip-with-lvmlockd --skip-with-lvmpolld
-
 # Unsupported with valgrind testing
-test "${LVM_VALGRIND:-0}" -eq 0 || skip "Unsupported with valgrind"
+. lib/inittest --skip-with-lvmlockd --skip-with-lvmpolld --skip-valgrind
 
 # NOTE: Some tests, namely anything with vdo, and
 # api/dbus_test_lv_interface_cache_lv.sh, require larger PVs

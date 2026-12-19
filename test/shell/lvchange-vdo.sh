@@ -12,7 +12,7 @@
 
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux have_vdo 6 2 0 || skip
 

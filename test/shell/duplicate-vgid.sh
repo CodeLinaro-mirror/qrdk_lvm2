@@ -7,7 +7,7 @@
 # of the GNU General Public License v.2.
 
 
-. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd
+. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd --skip-valgrind-no-tty
 
 aux prepare_devs 4
 

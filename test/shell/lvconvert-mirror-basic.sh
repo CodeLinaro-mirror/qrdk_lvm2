@@ -12,9 +12,8 @@
 
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
-test "${LVM_VALGRIND:-0}" -eq 0 || skip # too slow test for valgrind
 aux lvmconf "global/support_mirrored_mirror_log=1"
 
 log_name_to_count() {

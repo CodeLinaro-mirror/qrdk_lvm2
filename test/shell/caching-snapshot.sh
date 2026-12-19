@@ -13,7 +13,7 @@
 # Test snapshot on cache|writecache
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 lvm segtypes 2>/dev/null | grep writecache$ >/dev/null || {
 	skip 'Writecache is not built-in.'

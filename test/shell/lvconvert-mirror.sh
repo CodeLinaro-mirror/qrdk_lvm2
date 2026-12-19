@@ -12,7 +12,7 @@
 
 
 
-. lib/inittest
+. lib/inittest --skip-valgrind-no-tty
 
 aux lvmconf "global/support_mirrored_mirror_log=1"
 

@@ -12,7 +12,7 @@
 
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux have_fs ext4 || skip
 aux have_raid 1 9 0 || skip

@@ -13,7 +13,7 @@
 # Exercise usage of stacked cache volume using raid volume
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux have_cache 1 3 0 || skip
 aux have_raid 1 0 0 || skip

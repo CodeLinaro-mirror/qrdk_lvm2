@@ -12,7 +12,7 @@
 
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 get_image_pvs() {
 	local d

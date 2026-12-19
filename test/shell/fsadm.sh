@@ -13,7 +13,7 @@
 test_description='Exercise fsadm filesystem resize'
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux prepare_vg 1 400
 

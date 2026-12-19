@@ -23,7 +23,7 @@ _clear_online_files() {
         rm -f "$PVS_ONLINE_DIR"/* "$VGS_ONLINE_DIR"/*
 }
 
-. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd
+. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd --skip-valgrind-no-tty
 
 # Running lvmdbusd with its fullreport scannnig changes $RUNDIR results
 pgrep lvmdbusd && skip "Test cannot work, while there is running lvmdbusd."

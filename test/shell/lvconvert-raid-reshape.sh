@@ -12,7 +12,7 @@
 
 LVM_SKIP_LARGE_TESTS=0
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 case "$(uname -r)" in
 5.19*) skip "Skipping test that crashes this kernel version" ;;

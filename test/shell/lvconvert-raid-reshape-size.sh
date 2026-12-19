@@ -145,9 +145,8 @@ npvs=0
 pvsz=0
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
-test "${LVM_VALGRIND:-0}" -eq 0 || skip "Timing is too slow with valgrind."
 test "$(aux total_mem)" -gt 1048576 || skip "Not enough RAM for this test"
 
 aux kernel_at_least 6 9 0 || skip

@@ -13,7 +13,7 @@
 # Exercise conversion of cache and cache pool
 
 
-. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd
+. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd --skip-valgrind-no-tty
 
 aux have_cache 1 3 0 || skip
 

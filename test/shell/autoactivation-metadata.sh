@@ -26,7 +26,7 @@ _clear_online_files() {
         rm -f "$PVS_LOOKUP_DIR"/*
 }
 
-. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd
+. lib/inittest --skip-with-lvmpolld --skip-with-lvmlockd --skip-valgrind-no-tty
 
 aux lvmconf "global/event_activation = 1"
 

@@ -13,7 +13,7 @@
 test_description='devices file editing with lvmdevices'
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux lvmconf 'devices/scan = "/dev"'
 

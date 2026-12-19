@@ -17,7 +17,7 @@ test_description='Exercise fsadm filesystem resize on crypt devices'
 # so lsblk usage should be replaced
 export LVM_TEST_PREFER_BRD=0
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux prepare_vg 1 1100
 

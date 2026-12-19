@@ -12,7 +12,7 @@
 
 
 
-. lib/inittest --skip-with-lvmpolld
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 aux prepare_vg 4
 aux lvmconf 'allocation/maximise_cling = 0' \

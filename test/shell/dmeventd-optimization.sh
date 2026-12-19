@@ -14,9 +14,7 @@
 
 export LVM_TEST_THIN_REPAIR_CMD=${LVM_TEST_THIN_REPAIR_CMD-/bin/false}
 
-. lib/inittest --skip-with-lvmpolld
-
-test "${LVM_VALGRIND:-0}" -eq 0 || skip "Timing is too slow with valgrind."
+. lib/inittest --skip-with-lvmpolld --skip-valgrind-no-tty
 
 LOG="$TESTDIR/command.log"
 
