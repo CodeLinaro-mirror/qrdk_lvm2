@@ -27,6 +27,10 @@ from testlib import *
 
 g_tmo = 0
 
+# VDO settle polling, ~5 seconds total
+VDO_SETTLE_MAX_POLLS = 50
+VDO_SETTLE_POLL_SEC = 0.1
+
 g_lvm_shell = False
 
 # Approx. min size
@@ -1340,7 +1344,19 @@ class TestDbusService(unittest.TestCase):
 		# a property.
 		# TODO Expose method to determine if Lv is partaking in VDO.
 		vg = ClientProxy(self.bus, lv_p.LvCommon.Vg, interfaces=(VG_INT,))
-		if "vdo" not in vg.Vg.Name:
+		if "vdo" in vg.Vg.Name:
+			# Wait for VDO IndexState to finish opening and sync daemon state
+			for _ in range(VDO_SETTLE_MAX_POLLS):
+				self._refresh()
+				cur_objs, _ = get_objects()
+				if all(p.VdoPool.IndexState != "opening"
+						for p in cur_objs[VDOPOOL_INT]):
+					break
+				time.sleep(VDO_SETTLE_POLL_SEC)
+			else:
+				self.fail("VDO IndexState did not leave 'opening' after %d s" %
+						(VDO_SETTLE_MAX_POLLS * VDO_SETTLE_POLL_SEC))
+		else:
 			self._check_consistency()
 
 		# Try control flags
