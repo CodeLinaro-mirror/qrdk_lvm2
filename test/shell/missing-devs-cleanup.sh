@@ -128,6 +128,9 @@ lvchange --refresh --activationmode partial $vg/$lv1
 
 _check_missing_devs_exist
 
+# The refresh above makes md start a background reconstruction of the
+# never-synced array; the repair below requires it to be in-sync.
+aux wait_for_sync $vg $lv1
 lvconvert --repair -y $vg/$lv1
 
 _check_no_missing_devs
