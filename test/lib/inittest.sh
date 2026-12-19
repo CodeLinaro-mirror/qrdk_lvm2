@@ -19,6 +19,7 @@ SKIP_ROOT_DM_CHECK=${SKIP_ROOT_DM_CHECK:-0}
 SKIP_WITH_DEVICES_FILE=${SKIP_WITH_DEVICES_FILE:-0}
 SKIP_WITH_LVMLOCKD=${SKIP_WITH_LVMLOCKD:-0}
 SKIP_WITH_LVMPOLLD=${SKIP_WITH_LVMPOLLD:-0}
+SKIP_VALGRIND=${SKIP_VALGRIND:-0}
 REQUIRE_EXTENDED=1
 REQUIRE_MULTI_HOST=1
 REQUIRE_IDM_FAILURE=1
@@ -38,6 +39,13 @@ while [[ "$#" -gt 0 ]]; do
 			;;
 		--skip-with-lvmlockd)
 			SKIP_WITH_LVMLOCKD=1
+			;;
+		--skip-valgrind-no-tty)
+			# Also skipped only without a real terminal (batch runs)
+			[[ -t 1 ]] || SKIP_VALGRIND=1
+			;;
+		--skip-valgrind)
+			SKIP_VALGRIND=1
 			;;
 		--with-extended)
 			REQUIRE_EXTENDED=${LVM_TEST_EXTENDED:-0}
@@ -111,6 +119,9 @@ SKIP_WITH_LOW_SPACE=${SKIP_WITH_LOW_SPACE-50}
 [[ "$SKIP_WITH_LVMLOCKD" != 0 && "$LVM_TEST_LVMLOCKD" != 0 ]] && initskip
 
 [[ "$SKIP_WITH_DEVICES_FILE" != 0 && "$LVM_TEST_DEVICES_FILE" != 0 ]] && initskip
+
+# Tests that cannot run (or finish in time) under valgrind.
+[[ "$SKIP_VALGRIND" != 0 && "${LVM_VALGRIND:-0}" != 0 ]] && initskip
 
 [[ "$REQUIRE_EXTENDED" = 0 ]] && initskip
 
