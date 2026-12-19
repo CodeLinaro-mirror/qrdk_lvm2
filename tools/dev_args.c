@@ -679,9 +679,9 @@ int dev_args_pv_setup_and_zero(struct cmd_context *cmd, struct dm_list *devs,
 
 /* For the per-device commands that use the devs they can. */
 void dev_args_pv_setup_and_zero_try(struct cmd_context *cmd, struct dm_list *devs,
-				    struct pv_create_args *pva, struct dm_list *pvs)
+				    struct pv_create_args *pva, struct dm_list *pvs_list)
 {
-	(void) dev_args_pv_setup_and_zero(cmd, devs, pva, pvs);
+	(void) dev_args_pv_setup_and_zero(cmd, devs, pva, pvs_list);
 }
 
 /* Write the new PVs set up by dev_args_pv_setup_and_zero. */
@@ -719,9 +719,9 @@ int dev_args_pv_write(struct cmd_context *cmd, struct dm_list *devs, struct dm_l
 }
 
 /* For the per-device commands that use the devs they can. */
-void dev_args_pv_write_try(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs)
+void dev_args_pv_write_try(struct cmd_context *cmd, struct dm_list *devs, struct dm_list *pvs_list)
 {
-	(void) dev_args_pv_write(cmd, devs, pvs);
+	(void) dev_args_pv_write(cmd, devs, pvs_list);
 }
 
 int pvcreate_params_from_args(struct cmd_context *cmd, struct pvcreate_params *pp)
