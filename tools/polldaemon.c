@@ -439,7 +439,7 @@ static int _report_progress(struct cmd_context *cmd, const struct poll_operation
 {
 	struct volume_group *vg;
 	struct logical_volume *lv;
-	struct lockd_state lks;
+	struct lockd_state lks = { 0 };
 	uint32_t error_flags = 0;
 	int ret;
 
