@@ -116,7 +116,7 @@ LOOP=$(< LOOP)
 
 setup_wwid "$LOOP"
 
-echo "2048,65536" | sfdisk --force "$LOOP"
+echo "2048,65536" | sfdisk -uS --force "$LOOP"
 aux udev_wait
 
 test -e "${LOOP}p1"
@@ -211,7 +211,7 @@ grep "DEVNAME=${LOOP}p1" "$DF"
 aux wipefs_a "$LOOP"
 aux udev_wait
 
-sfdisk --force "$LOOP" <<EOF
+sfdisk -uS --force "$LOOP" <<EOF
 2048,65536
 71680,65536
 EOF
