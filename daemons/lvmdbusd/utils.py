@@ -703,6 +703,16 @@ def mt_async_call(function_call_back, *parameters):
 	GLib.idle_add(_async_handler, function_call_back, parameters)
 
 
+# Wait for pred() to become true while holding cond, or raise SystemExit
+# if a shutdown (cfg.run.value == 0) was requested first.  Callers must
+# hold cond.
+def wait_cond_or_exit(cond, pred):
+	while not pred() and cfg.run.value != 0:
+		cond.wait(cfg.G_LOOP_TMO)
+	if not pred():
+		raise SystemExit
+
+
 # Run the supplied function and arguments on the main thread and wait for them
 # to complete while allowing the ability to get the return value too.
 #
@@ -728,10 +738,11 @@ class MThreadRunner(object):
 		self.cond = threading.Condition(threading.Lock())
 
 	def done(self):
+		if cfg.run.value == 0:
+			raise SystemExit
 		GLib.idle_add(MThreadRunner.runner, self)
 		with self.cond:
-			if not self.function_complete:
-				self.cond.wait()
+			wait_cond_or_exit(self.cond, lambda: self.function_complete)
 		if self.exception:
 			raise self.exception
 		return self.rc

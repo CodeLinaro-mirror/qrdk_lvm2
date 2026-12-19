@@ -12,7 +12,8 @@ from .pv import load_pvs
 from .vg import load_vgs
 from .lv import load_lvs
 from . import cfg
-from .utils import MThreadRunner, log_debug, log_error, LvmBug, extract_stack_trace
+from .utils import MThreadRunner, log_debug, log_error, LvmBug, extract_stack_trace, \
+		wait_cond_or_exit
 import threading
 import queue
 import time
@@ -107,8 +108,7 @@ class StateUpdate(object):
 
 		def done(self):
 			with self.cond:
-				if not self.is_done:
-					self.cond.wait()
+				wait_cond_or_exit(self.cond, lambda: self.is_done)
 			return self.result
 
 		def set_result(self, result):
